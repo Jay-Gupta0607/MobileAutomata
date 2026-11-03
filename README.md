@@ -7,8 +7,17 @@ with no libraries, and each system can be embedded in another page and controlle
 | system | page | engine | what it is |
 |---|---|---|---|
 | **Index** | [`docs/index.html`](docs/index.html) (from [`site/`](site/)) | — | the systems, a live embedding demo and the API reference |
-| **Colour Exploration Workbench** | [`docs/workbench/`](docs/workbench/) | [`workbench/game-wasm`](workbench/game-wasm) | one deterministic agent with `k` colours, or two agents that see each other; rows `own.bag`, actions `paint>target`, an adversary choosing among same-coloured neighbours; draw a graph, write a rule, play the adversary, or search **every** adversarial execution with the exact game. See [`workbench/README.md`](workbench/README.md). |
+| **Colour Exploration Workbench** | [`docs/workbench/`](docs/workbench/) | [`workbench/game-wasm`](workbench/game-wasm) | one deterministic agent with `k` colours, or two agents with one of three built-in rules; rows `own.bag`, actions `paint>target`, an adversary choosing among same-coloured neighbours; draw a graph, write a rule, play the adversary, or search **every** adversarial execution with the exact game. See [`workbench/README.md`](workbench/README.md). |
 | **DMA Graph Exploration** | [`docs/dma/`](docs/dma/) | [`dma/dma-wasm`](dma/dma-wasm) | a deterministic memoryless automaton with pebbles on a port-labelled graph: the paper's graph families, basic and priority walks σ(δ,p,q), an editable Φ, pebble budgets and termination conditions. See [`dma/README.md`](dma/README.md). |
+
+The workbench's second mode, **two agents** (the *agents* box), runs one of three built-in rules for two agents that see
+each other: A_2x5, five colours, the agents take turns (the five colours that one agent manages only on restricted
+classes); A_2x4, four colours, the agents act together, so **communicating** (a colleague's eleven-rule sheet); or
+A_2x4n, four colours, **non communicating**: the two agents run separate rule lists (Agent 1, Agent 2) and each acts
+alone on what it sees, including the other agent on a neighbouring vertex (a handwritten sheet).  A_2x5 and A_2x4 have
+been checked on every connected graph of up to eight vertices, A_2x4n on every one of up to nine; none is proved for all
+graphs (see [`workbench/README.md`](workbench/README.md), "Two agents", for the models, their assumptions and what is
+checked).
 
 The DMA simulator was a JavaScript and cytoscape page (`dma-simulator/`, in the git history).  It is now a Rust crate
 that does the graphs, Φ, the step function, the layout and the SVG picture.  The port was checked against the old
