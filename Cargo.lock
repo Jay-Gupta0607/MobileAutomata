@@ -3,5 +3,9 @@
 version = 4
 
 [[package]]
+name = "dma-wasm"
+version = "0.1.0"
+
+[[package]]
 name = "game-wasm"
 version = "0.1.0"

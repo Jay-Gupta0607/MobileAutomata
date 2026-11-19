@@ -13,8 +13,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const html = readFileSync(join(here, '..', '..', 'site', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
 // 0. the whole script must compile: a stray backtick inside one of the code templates (they are template
 // literals) ends the string early and the page then does not load at all, which no test of the pieces notices
-// (docs/index.html is what GitHub Pages serves: the same page with the engine inlined, built from site/index.html)
-for (const [name, text] of [['site/index.html', html], ['docs/index.html', readFileSync(join(here, '..', '..', '..', 'docs', 'index.html'), 'utf8').replace(/\r\n/g, '\n')]]) {
+// (docs/workbench/index.html is what GitHub Pages serves: the same page with the engine inlined, built from site/index.html)
+for (const [name, text] of [['site/index.html', html], ['docs/workbench/index.html', readFileSync(join(here, '..', '..', '..', 'docs', 'workbench', 'index.html'), 'utf8').replace(/\r\n/g, '\n')]]) {
   const scripts = [...text.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
   if (scripts.length === 0) throw new Error(`no <script> in ${name}`);
   for (const [i, src] of scripts.entries()) {

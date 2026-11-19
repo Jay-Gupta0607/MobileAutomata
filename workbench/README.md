@@ -7,13 +7,17 @@ C-ABI exports: `alloc`, `dealloc`, `run`, `free_result`); the page
 (`site/index.html`) is one HTML file with inline CSS and JavaScript and no
 libraries or web fonts.
 
+The crate is a member of the Cargo workspace at the repository root (`../Cargo.toml`): the lock file and `target/`
+are there, and `cargo test` works from here or from the root.  The page can be embedded in another page and driven
+from it; see "Embedding" in `../README.md` for the URL parameters and the `postMessage` methods.
+
 ## Build
 
-    sh workbench/build.sh          # needs: rustup target add wasm32-unknown-unknown
+    sh build.sh                    # from the repository root; needs: rustup target add wasm32-unknown-unknown
 
-produces `site/game.wasm` (~125 KB) and `../docs/index.html`, the same page with the engine inlined (base64),
+produces `site/game.wasm` (~130 KB) and `../docs/workbench/index.html`, the same page with the engine inlined (base64),
 which opens from a `file://` URL and is what GitHub Pages serves (the build also writes `site/standalone.html`, an
-identical copy that is git-ignored, so a fresh clone has only `docs/index.html`).  `site/index.html` +
+identical copy that is git-ignored, so a fresh clone has only `docs/workbench/index.html`).  `site/index.html` +
 `site/game.wasm` are for serving over HTTP (any static server, e.g. `python -m http.server 8000 --directory
 workbench/site`); the source page cannot be opened from disk.  Needs Rust 1.78 or newer with the `wasm32` target
 (Windows: also the Visual Studio C++ Build Tools), `sh` and `python3`; the `node testdata/check_*.mjs` scripts need Node 18
@@ -172,7 +176,7 @@ for WebAssembly.
 Native and WebAssembly are held to the same answers by the fixtures in `game-wasm/testdata/fixtures` (protocol
 requests with their expected JSON): `cargo test` runs them natively, and after `sh build.sh`,
 `node game-wasm/testdata/check_wasm_parity.mjs` sends the same requests to `site/game.wasm` and also checks that
-`docs/index.html` embeds that build.  `node game-wasm/testdata/check_paper_templates.mjs` checks the page's template of each of the four
+`docs/workbench/index.html` embeds that build.  `node game-wasm/testdata/check_paper_templates.mjs` checks the page's template of each of the four
 algorithms against the engine's rule (action and rule number, for every row up to degree 4: 1,254, 102, 276 and 625 rows),
 `node game-wasm/testdata/check_page_logic.mjs` checks that the pages' scripts compile and their paper-model logic, and
 `node game-wasm/testdata/check_page_play.mjs` drives the Play tab headlessly.

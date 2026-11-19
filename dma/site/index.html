@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DMA Graph Exploration</title>
+<style>
+:root{
+  --paper:#f6f5fa; --surface:#ffffff; --ink:#241f45; --soft:#6a6389; --rule:#d9d5e8; --pen:#4f3a9e; --pen-soft:#ebe6fb;
+  --good:#1f7a55; --good-bg:#e3f3eb; --bad:#b42b2b; --bad-bg:#f9e4e4; --warn:#8a6400; --warn-bg:#f7efd6;
+  --node:#ffffff; --edge:#b9b3d1; --port:#c26a0a; --agent:#e04e67; --root:#2faf9b; --pebble:#f4b63e; --visited:#ebe6fb;
+  --mono:ui-monospace,Menlo,Consolas,monospace; --body:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --paper:#141126; --surface:#1c1833; --ink:#ece9f7; --soft:#a9a2c6; --rule:#372f5a; --pen:#b39dff; --pen-soft:#2a2350;
+  --good:#5bcb92; --good-bg:#173226; --bad:#f07070; --bad-bg:#3a1c22; --warn:#e3b341; --warn-bg:#3a3016;
+  --node:#1c1833; --edge:#4a4170; --port:#f0a24a; --visited:#2a2350;
+}}
+:root[data-theme="dark"]{
+  --paper:#141126; --surface:#1c1833; --ink:#ece9f7; --soft:#a9a2c6; --rule:#372f5a; --pen:#b39dff; --pen-soft:#2a2350;
+  --good:#5bcb92; --good-bg:#173226; --bad:#f07070; --bad-bg:#3a1c22; --warn:#e3b341; --warn-bg:#3a3016;
+  --node:#1c1833; --edge:#4a4170; --port:#f0a24a; --visited:#2a2350;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body);font-size:14px;line-height:1.4;display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 16px;border-bottom:1px solid var(--rule);background:var(--surface)}
+header h1{font-size:17px;margin:0;font-weight:600}
+header a.home{color:var(--soft);text-decoration:none;font-size:12.5px}
+header a.home:hover{color:var(--pen)}
+#wasm-status{color:var(--soft);font-size:12px}
+button,select,input[type=number],input[type=text],textarea{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--rule);border-radius:7px;padding:5px 8px}
+button{cursor:pointer}
+button:hover{background:var(--pen-soft)}
+button.primary{background:var(--pen);border-color:var(--pen);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--pen);outline-offset:2px}
+main{flex:1;display:grid;grid-template-columns:330px minmax(0,1fr);min-height:0}
+@media (max-width:820px){main{grid-template-columns:1fr}#stage{min-height:60vh}}
+aside{border-right:1px solid var(--rule);background:var(--surface);overflow:auto;padding:12px 14px}
+@media (max-width:820px){aside{border-right:0;border-bottom:1px solid var(--rule);order:2}}
+aside h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--soft);margin:16px 0 6px}
+aside h2:first-child{margin-top:0}
+.field[hidden]{display:none}
+.field{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:5px 0}
+.field span{color:var(--soft);font-size:12.5px}
+.field input[type=number],.field select,.field input[type=text]{width:58%}
+.field textarea{width:100%;min-height:54px;font-family:var(--mono);font-size:12px}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
+.note{color:var(--soft);font-size:12.5px;margin:4px 0}
+.mono{font-family:var(--mono);font-size:12.5px}
+.banner{border-radius:8px;padding:7px 10px;margin:8px 0;font-size:13px}
+.banner.warn{background:var(--warn-bg);color:var(--warn)}
+.banner.bad{background:var(--bad-bg);color:var(--bad)}
+.banner.good{background:var(--good-bg);color:var(--good)}
+dl.status{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0;font-size:13px}
+dl.status dt{color:var(--soft)}
+dl.status dd{margin:0;font-family:var(--mono);font-size:12.5px;font-variant-numeric:tabular-nums}
+details summary{cursor:pointer;color:var(--pen);font-size:13px;margin:6px 0}
+#phi{max-height:340px;overflow:auto;border:1px solid var(--rule);border-radius:8px}
+#phi table{border-collapse:collapse;width:100%;font-size:12.5px}
+#phi th{position:sticky;top:0;background:var(--surface);text-align:left;color:var(--soft);font-weight:600;font-size:11px;letter-spacing:.06em;text-transform:uppercase;padding:5px 6px;border-bottom:1px solid var(--rule)}
+#phi td{padding:3px 6px;border-bottom:1px solid var(--rule)}
+#phi tr.sep td{background:var(--pen-soft);color:var(--soft);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+#phi tr.cur td{box-shadow:inset 3px 0 0 var(--agent)}
+#phi input{width:52px;padding:2px 4px}
+#phi select{padding:2px 4px}
+#stage{position:relative;min-height:360px;overflow:hidden;background:var(--paper)}
+#canvas{position:absolute;inset:0;touch-action:none;cursor:grab}
+#canvas.dragging{cursor:grabbing}
+#canvas svg{width:100%;height:100%;display:block}
+#legend{position:absolute;right:12px;top:10px;display:flex;gap:10px;flex-wrap:wrap;font-size:12px;background:var(--surface);border:1px solid var(--rule);border-radius:7px;padding:5px 9px}
+#legend i{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-2px;margin-right:4px;border:2px solid var(--edge);background:var(--node)}
+#viewhint{position:absolute;left:12px;bottom:10px;font-size:12px;color:var(--soft)}
+#bar{position:absolute;left:10px;top:10px;display:none;gap:6px;align-items:center;flex-wrap:wrap;background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:5px 7px;max-width:calc(100% - 20px)}
+#bar .mono{color:var(--soft)}
+/* the picture (drawn by the Rust engine) */
+.dma-graph .edge{stroke:var(--edge);stroke-width:2.5}
+.dma-graph .edge.last{stroke:var(--agent);stroke-width:3.5}
+.dma-graph .port{fill:var(--port);font:600 11px var(--mono);text-anchor:middle;dominant-baseline:central;paint-order:stroke;stroke:var(--paper);stroke-width:3px}
+.dma-graph .node circle{fill:var(--node);stroke:var(--edge);stroke-width:2.5}
+.dma-graph .node text{fill:var(--ink);font:600 12px var(--body);text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.dma-graph .node.visited circle{fill:var(--visited)}
+.dma-graph .node.root circle{stroke:var(--root);stroke-width:4}
+.dma-graph .node.pebble circle{stroke:var(--pebble);stroke-width:6}
+.dma-graph .node.agent circle{fill:var(--agent)}
+.dma-graph .node.agent text{fill:#fff}
+/* embedded (?embed=1): the side panel goes (unless ?panel=1), a compact bar stays (unless ?controls=0) */
+body.embed header{display:none}
+body.embed main{grid-template-columns:1fr}
+body.embed aside{display:none}
+body.embed.panel main{grid-template-columns:300px minmax(0,1fr)}
+body.embed.panel aside{display:block}
+body.embed #bar{display:flex}
+body.embed.panel #bar,body.embed.nocontrols #bar{display:none}
+body.embed #viewhint{display:none}
+</style>
+</head>
+<body>
+<header>
+  <a class="home" href="../" title="All simulators">← simulators</a>
+  <h1>DMA Graph Exploration</h1>
+  <span id="wasm-status">loading engine…</span>
+</header>
+<main>
+  <aside>
+    <h2>Graph</h2>
+    <label class="field"><span>Type</span><select id="graph-type"></select></label>
+    <div id="graph-params"></div>
+    <label class="field" id="edges-field" hidden><span>Edges</span><textarea id="edges" spellcheck="false" placeholder="0-1,1-2,2-0  or  0.0-1.1,…">0-1,1-2,2-3,3-4,4-5,5-0,0-3</textarea></label>
+    <label class="field"><span>Start vertex (root)</span><input type="number" id="start" value="0" min="0"></label>
+    <div class="row"><button type="button" id="b-build" class="primary">Build graph</button></div>
+    <div id="graph-warn"></div>
+
+    <h2>Automaton Φ</h2>
+    <label class="field"><span>Strategy preset</span><select id="strategy"></select></label>
+    <div id="strategy-params"></div>
+    <div class="row"><button type="button" id="b-strategy">Apply preset</button></div>
+    <details><summary>Edit Φ (transition table)</summary><div id="phi"></div></details>
+
+    <h2>Pebbles and termination</h2>
+    <label class="field"><span>Pebble budget</span><input type="number" id="budget" value="1" min="0"></label>
+    <label class="field"><span>Infinite pebbles</span><input type="checkbox" id="infinite"></label>
+    <label class="field"><span>Termination</span><select id="termination"></select></label>
+    <p class="note">The budget takes effect at the next reset; the termination at once.</p>
+
+    <h2>Run</h2>
+    <div class="row">
+      <button type="button" id="b-step" class="primary">Step</button>
+      <button type="button" id="b-play">▶ Play</button>
+      <button type="button" id="b-run" title="Step until the run halts (at most 100 000 steps)">Run to end</button>
+      <button type="button" id="b-reset">⟲ Reset</button>
+    </div>
+    <label class="field"><span>Speed</span><input type="range" id="speed" min="1" max="10" value="5"></label>
+
+    <h2>Live status</h2>
+    <dl class="status">
+      <dt>Input</dt><dd id="s-input">–</dd>
+      <dt>Current vertex</dt><dd id="s-node">–</dd>
+      <dt>Entry port</dt><dd id="s-entry">–</dd>
+      <dt>Vertex status</dt><dd id="s-status">–</dd>
+      <dt>Action</dt><dd id="s-action">–</dd>
+      <dt>Exit port</dt><dd id="s-exit">–</dd>
+      <dt>Carried pebbles</dt><dd id="s-carried">–</dd>
+      <dt>Pebbles placed</dt><dd id="s-placed">–</dd>
+      <dt>Visited</dt><dd id="s-visited">–</dd>
+      <dt>Steps</dt><dd id="s-steps">–</dd>
+    </dl>
+    <div id="halt"></div>
+    <p class="note">The DMA reads <span class="mono">(p, d, b)</span>: entry port, degree, empty or full. It answers <span class="mono">(p′, a)</span> with <span class="mono">a ∈ {abstain, drop, pick}</span>. Drop and pick are attempted, and they only take effect when the carried pebbles allow it. The engine (graphs, Φ, steps, layout and picture) is Rust compiled to WebAssembly.</p>
+  </aside>
+  <div id="stage">
+    <div id="canvas" aria-label="graph"></div>
+    <div id="legend"><span><i style="background:var(--agent);border-color:var(--agent)"></i>agent</span><span><i style="border-color:var(--root)"></i>root</span><span><i style="border-color:var(--pebble);border-width:3px"></i>pebble</span><span><i style="background:var(--visited)"></i>visited</span></div>
+    <div id="bar">
+      <button type="button" id="e-step" class="primary">Step</button>
+      <button type="button" id="e-play">▶ Play</button>
+      <button type="button" id="e-reset">⟲</button>
+      <span class="mono" id="e-status"></span>
+    </div>
+    <div id="viewhint">scroll to zoom · drag to pan · double-click to fit</div>
+  </div>
+</main>
+
+<script>
+const WASM_B64 = null; /* the build inlines the engine here for the standalone page */
+(async function () {
+'use strict';
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const URLP = new URLSearchParams(location.search);
+const IN_FRAME = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+const EMBED = URLP.has('embed') ? URLP.get('embed') !== '0' : IN_FRAME;
+const FRAME_ORIGIN = URLP.get('origin') || '*';
+if (EMBED) document.body.classList.add('embed');
+if (URLP.get('panel') === '1') document.body.classList.add('panel');
+if (URLP.get('controls') === '0') document.body.classList.add('nocontrols');
+if (URLP.get('theme') === 'dark' || URLP.get('theme') === 'light') document.documentElement.dataset.theme = URLP.get('theme');
+
+// ------------------------------------------------------------ engine (wasm)
+async function wasmBytes() {
+  if (WASM_B64) { const bin = atob(WASM_B64); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out.buffer; }
+  const res = await fetch('dma.wasm'); if (!res.ok) throw new Error('dma.wasm not found next to this page'); return await res.arrayBuffer();
+}
+let call = null;
+try {
+  const bytes = await wasmBytes();
+  const { instance } = await WebAssembly.instantiate(bytes, {});
+  const ex = instance.exports, enc = new TextEncoder(), dec = new TextDecoder();
+  call = (text) => {
+    const b = enc.encode(text), p = ex.alloc(b.length);
+    new Uint8Array(ex.memory.buffer, p, b.length).set(b);
+    const o = ex.run(p, b.length), n = new DataView(ex.memory.buffer).getUint32(o, true);
+    const s = dec.decode(new Uint8Array(ex.memory.buffer, o + 4, n));
+    ex.free_result(o); ex.dealloc(p, b.length);
+    return JSON.parse(s);
+  };
+  $('#wasm-status').textContent = `engine ready (${(bytes.byteLength / 1024).toFixed(0)} KB of WebAssembly)`;
+} catch (e) { $('#wasm-status').textContent = 'engine failed to load: ' + e.message; return; }
+
+// A request in the engine's line protocol from an object: nested objects become prefixed keys (graph.n), arrays repeat the key.
+function request(cmd, o = {}) {
+  let s = `cmd ${cmd}\n`;
+  const put = (k, v) => { if (v === undefined || v === null || v === '') return; if (Array.isArray(v)) v.forEach((x) => put(k, x)); else s += `${k} ${String(v).replace(/[\r\n]+/g, ' ')}\n`; };
+  for (const [k, v] of Object.entries(o)) {
+    if (v && typeof v === 'object' && !Array.isArray(v)) for (const [kk, vv] of Object.entries(v)) put(`${k === 'params' ? 'graph' : k === 'strategyParams' ? 'strategy' : k}.${kk}`, vv);
+    else put(k, v);
+  }
+  return s;
+}
+
+// ------------------------------------------------------------ forms from the engine's catalog
+const CAT = call('cmd catalog');
+function fill(sel, items, value) { sel.innerHTML = items.map((i) => `<option value="${esc(i.key)}">${esc(i.label)}</option>`).join(''); if (value) sel.value = value; }
+function paramInputs(box, defs, prefix) {
+  box.innerHTML = defs.map((p) => `<label class="field"><span>${esc(p.label)}</span><input type="number" data-key="${esc(p.key)}" id="${prefix}-${esc(p.key)}" value="${p.default}"${p.min !== null ? ` min="${p.min}"` : ''}${p.max !== null ? ` max="${p.max}"` : ''}></label>`).join('');
+}
+function readParams(box) { const o = {}; box.querySelectorAll('[data-key]').forEach((el) => { if (el.value !== '') o[el.dataset.key] = Math.round(+el.value); }); return o; }
+const graphDef = () => CAT.graphs.find((g) => g.key === $('#graph-type').value);
+const stratDef = () => CAT.strategies.find((s) => s.key === $('#strategy').value);
+function onGraphType() { paramInputs($('#graph-params'), graphDef().params, 'g'); $('#edges-field').hidden = $('#graph-type').value !== 'custom'; }
+fill($('#graph-type'), CAT.graphs, 'tree'); onGraphType();
+fill($('#strategy'), CAT.strategies, 'basicPebble'); paramInputs($('#strategy-params'), stratDef().params, 's');
+fill($('#termination'), CAT.terminations, 'all-pebbled');
+$('#graph-type').addEventListener('change', onGraphType);
+$('#strategy').addEventListener('change', () => paramInputs($('#strategy-params'), stratDef().params, 's'));
+$('#infinite').addEventListener('change', () => { $('#budget').disabled = $('#infinite').checked; });
+const budgetText = () => ($('#infinite').checked ? 'inf' : String(Math.max(0, Math.round(+$('#budget').value || 0))));
+
+// ------------------------------------------------------------ the run
+let snap = null, phi = null, graph = null, view = null;
+function apply(r, { fit = false } = {}) {
+  if (r.status !== 'ok') throw new Error(r.message);
+  if (r.graph) { graph = r.graph; if (fit) view = null; renderWarnings(); }
+  if (r.phi) { phi = r.phi; renderPhi(); }
+  snap = r; renderState(); frameUpdate();
+  return r;
+}
+function renderWarnings() {
+  $('#graph-warn').innerHTML = graph.warnings.length ? `<div class="banner warn">Port labels are not 0…d−1 here, so Φ can name a missing port (the run then halts): ${graph.warnings.map(esc).join('; ')}.</div>` : '';
+}
+function renderState() {
+  const st = snap.state, l = snap.last;
+  if (snap.svg !== undefined) {
+    $('#canvas').innerHTML = snap.svg;
+    const svg = $('#canvas svg');
+    if (view) svg.setAttribute('viewBox', view.join(' '));
+  }
+  const set = (id, v) => { $(id).textContent = v === null || v === undefined ? '–' : String(v); };
+  set('#s-input', l && l.input); set('#s-node', st.cur); set('#s-entry', st.entry === null ? '⊥' : st.entry);
+  set('#s-status', l && l.status); set('#s-action', l && l.action); set('#s-exit', l && l.exit);
+  set('#s-carried', st.carried === null ? '∞' : st.carried); set('#s-placed', `${st.placed} / ${st.n}`);
+  set('#s-visited', `${st.visited} / ${st.n}`); set('#s-steps', st.steps);
+  $('#halt').innerHTML = st.terminated ? `<div class="banner ${/pebbled/.test(st.halt) ? 'good' : 'bad'}">Halted: ${esc(st.halt)}</div>` : '';
+  $('#e-status').textContent = `step ${st.steps} · at ${st.cur} · placed ${st.placed}/${st.n} · carried ${st.carried === null ? '∞' : st.carried}${st.terminated ? ' · halted: ' + st.halt : ''}`;
+  for (const id of ['#b-step', '#b-run', '#e-step']) $(id).disabled = st.terminated;
+  if (st.terminated) stopPlay();
+  // the row of Φ about to be read
+  document.querySelectorAll('#phi tr.cur').forEach((tr) => tr.classList.remove('cur'));
+  if (graph && st.entry !== null && !st.terminated) {
+    const d = degreeOf(st.cur), b = st.pebbles.includes(st.cur) ? 'f' : 'e';
+    const tr = document.querySelector(`#phi tr[data-k="${d}|${st.entry}|${b}"]`); if (tr) tr.classList.add('cur');
+  }
+}
+let degCache = null;
+function degreeOf(v) {
+  if (!degCache || degCache.g !== graph) { const d = new Array(graph.n).fill(0); for (const [u, w] of graph.edges) { d[u]++; d[w]++; } degCache = { g: graph, d }; }
+  return degCache.d[v];
+}
+function opCells(key, op, d) {
+  return `<td><input type="number" data-k="${key}" data-f="port" value="${op.port}" min="0"${d ? ` max="${d - 1}"` : ''}></td><td><select data-k="${key}" data-f="action">${CAT.actions.map((a) => `<option${a === op.action ? ' selected' : ''}>${a}</option>`).join('')}</select></td>`;
+}
+function renderPhi() {
+  let h = `<table><thead><tr><th>input</th><th>port</th><th>action</th></tr></thead><tbody><tr data-k="start"><td class="mono">(⊥, ξ)</td>${opCells('start', phi.start)}</tr>`;
+  let last = null;
+  for (const r of phi.rows) {
+    if (r.d !== last) { last = r.d; h += `<tr class="sep"><td colspan="3">degree ${r.d}</td></tr>`; }
+    const key = `${r.d}|${r.p}|${r.b}`;
+    h += `<tr data-k="${key}"><td class="mono">(${r.p}, ${r.d}, ${r.b})</td>${opCells(key, r, r.d)}</tr>`;
+  }
+  $('#phi').innerHTML = h + '</tbody></table>';
+}
+$('#phi').addEventListener('change', (e) => {
+  const key = e.target.dataset.k; if (!key) return;
+  const tr = e.target.closest('tr'), port = Math.round(+tr.querySelector('[data-f="port"]').value), action = tr.querySelector('[data-f="action"]').value;
+  const set = key === 'start' ? `start ${action} ${port}` : `${key.replace(/\|/g, ' ')} ${action} ${port}`;
+  try { apply(call(request('phi', { set, svg: 0 }))); } catch (err) { alert(err.message); }
+});
+
+function buildFromForm() {
+  const o = { graph: $('#graph-type').value, params: readParams($('#graph-params')), start: $('#start').value, strategy: $('#strategy').value, strategyParams: readParams($('#strategy-params')), budget: budgetText(), termination: $('#termination').value };
+  if (o.graph === 'custom') o.edges = $('#edges').value;
+  return o;
+}
+function build(o) {
+  stopPlay();
+  const r = apply(call(request('build', o)), { fit: true });
+  // the form shows what was built (an API or URL call may have chosen it)
+  $('#graph-type').value = o.graph || 'tree'; onGraphType();
+  for (const [k, v] of Object.entries(o.params || {})) { const el = $(`#g-${k}`); if (el) el.value = v; }
+  if (o.edges) $('#edges').value = o.edges;
+  $('#start').value = r.state.start; $('#start').max = r.graph.n - 1;
+  if (o.strategy) { $('#strategy').value = o.strategy; paramInputs($('#strategy-params'), stratDef().params, 's'); }
+  for (const [k, v] of Object.entries(o.strategyParams || {})) { const el = $(`#s-${k}`); if (el) el.value = v; }
+  $('#termination').value = r.state.termination;
+  $('#infinite').checked = r.state.budget === null; $('#budget').disabled = r.state.budget === null; if (r.state.budget !== null) $('#budget').value = r.state.budget;
+  return r;
+}
+const step = (count = 1) => apply(call(request('step', { count, termination: $('#termination').value })));
+const reset = () => { stopPlay(); return apply(call(request('reset', { budget: budgetText(), termination: $('#termination').value }))); };
+
+// play: a timer; each tick does the steps that are due, so a slow tick catches up
+let timer = null, tickAt = 0;
+const playMs = () => 1400 / +$('#speed').value;
+function startPlay() {
+  if (timer || !snap || snap.state.terminated) return;
+  tickAt = performance.now();
+  timer = setInterval(() => {
+    const now = performance.now(), due = Math.min(5000, Math.floor((now - tickAt) / playMs()));
+    if (due < 1) return; tickAt += due * playMs();
+    try { step(due); } catch (err) { stopPlay(); }
+  }, Math.max(16, playMs() / 2));
+  for (const id of ['#b-play', '#e-play']) $(id).textContent = '❚❚ Pause';
+  frameUpdate();
+}
+function stopPlay() {
+  if (timer) { clearInterval(timer); timer = null; frameUpdate(); }
+  for (const id of ['#b-play', '#e-play']) $(id).textContent = '▶ Play';
+}
+const togglePlay = () => (timer ? stopPlay() : startPlay());
+$('#speed').addEventListener('input', () => { if (timer) { stopPlay(); startPlay(); } });
+
+$('#b-build').addEventListener('click', () => { try { build(buildFromForm()); } catch (err) { alert(err.message); } });
+$('#b-strategy').addEventListener('click', () => { try { apply(call(request('strategy', { strategy: $('#strategy').value, strategyParams: readParams($('#strategy-params')), svg: 0 }))); } catch (err) { alert(err.message); } });
+$('#termination').addEventListener('change', () => apply(call(request('config', { termination: $('#termination').value, svg: 0 }))));
+for (const id of ['#b-step', '#e-step']) $(id).addEventListener('click', () => { stopPlay(); step(1); });
+for (const id of ['#b-play', '#e-play']) $(id).addEventListener('click', togglePlay);
+for (const id of ['#b-reset', '#e-reset']) $(id).addEventListener('click', reset);
+$('#b-run').addEventListener('click', () => { stopPlay(); apply(call(request('run', { max: 100000, termination: $('#termination').value }))); });
+document.addEventListener('keydown', (e) => {
+  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+  if (e.key === 'ArrowRight') { stopPlay(); step(1); } else if (e.key === ' ') { e.preventDefault(); togglePlay(); } else if (e.key === 'r') reset();
+});
+
+// ------------------------------------------------------------ zoom and pan (the viewBox of the engine's picture)
+const canvas = $('#canvas');
+const curView = () => { const svg = canvas.querySelector('svg'); return svg ? svg.getAttribute('viewBox').split(/\s+/).map(Number) : null; };
+function setView(v) { view = v; const svg = canvas.querySelector('svg'); if (svg) svg.setAttribute('viewBox', v.join(' ')); }
+canvas.addEventListener('wheel', (e) => {
+  const v = curView(); if (!v) return; e.preventDefault();
+  const r = canvas.getBoundingClientRect(), s = Math.min(r.width / v[2], r.height / v[3]);
+  const ox = v[0] + (e.clientX - r.left - (r.width - v[2] * s) / 2) / s, oy = v[1] + (e.clientY - r.top - (r.height - v[3] * s) / 2) / s;
+  const f = Math.exp(e.deltaY * 0.0015);
+  setView([ox - (ox - v[0]) * f, oy - (oy - v[1]) * f, v[2] * f, v[3] * f]);
+}, { passive: false });
+let drag = null;
+canvas.addEventListener('pointerdown', (e) => { const v = curView(); if (!v) return; drag = { x: e.clientX, y: e.clientY, v }; canvas.setPointerCapture(e.pointerId); canvas.classList.add('dragging'); });
+canvas.addEventListener('pointermove', (e) => {
+  if (!drag) return; const r = canvas.getBoundingClientRect(), s = Math.min(r.width / drag.v[2], r.height / drag.v[3]);
+  setView([drag.v[0] - (e.clientX - drag.x) / s, drag.v[1] - (e.clientY - drag.y) / s, drag.v[2], drag.v[3]]);
+});
+canvas.addEventListener('pointerup', () => { drag = null; canvas.classList.remove('dragging'); });
+canvas.addEventListener('dblclick', () => { view = null; apply(call(request('state', {}))); });
+
+// ------------------------------------------------------------ frame API
+// A host page talks to this page in an iframe with window.postMessage (docs/embed.js wraps it):
+//   host → frame  { type: 'ma:call', id, method, params }
+//   frame → host  { type: 'ma:result', id, ok, result | error }
+//                 { type: 'ma:event', system: 'dma', event: 'ready' | 'update', data }
+function framePost(msg) { if (IN_FRAME) window.parent.postMessage(msg, FRAME_ORIGIN); }
+const lean = (r) => { const { svg, ...rest } = r; return rest; };
+function frameState() { return snap ? { system: 'dma', playing: !!timer, ...lean(snap), graph, phi } : null; }
+let queued = false;
+function frameUpdate() { if (!IN_FRAME || queued) return; queued = true; Promise.resolve().then(() => { queued = false; framePost({ type: 'ma:event', system: 'dma', event: 'update', data: { playing: !!timer, state: snap.state, last: snap.last } }); }); }
+const METHODS = {
+  catalog: () => CAT,
+  state: () => frameState(),
+  build: (p) => lean(build(p)),
+  step: ({ count = 1 } = {}) => { stopPlay(); return lean(step(count)); },
+  run: ({ max = 100000 } = {}) => { stopPlay(); return lean(apply(call(request('run', { max, termination: $('#termination').value })))); },
+  reset: ({ budget, termination } = {}) => {
+    if (budget !== undefined) { $('#infinite').checked = budget === 'inf' || budget === Infinity || budget === null; $('#budget').disabled = $('#infinite').checked; if (!$('#infinite').checked) $('#budget').value = budget; }
+    if (termination !== undefined) $('#termination').value = termination;
+    return lean(reset());
+  },
+  strategy: ({ strategy, params } = {}) => { const r = apply(call(request('strategy', { strategy, strategyParams: params, svg: 0 }))); if (strategy) { $('#strategy').value = strategy; paramInputs($('#strategy-params'), stratDef().params, 's'); } return lean(r); },
+  setPhi: ({ set }) => lean(apply(call(request('phi', { set: [].concat(set), svg: 0 })))),
+  play: ({ speed } = {}) => { if (speed !== undefined) $('#speed').value = String(Math.max(1, Math.min(10, +speed))); startPlay(); return frameState(); },
+  pause: () => { stopPlay(); return frameState(); },
+  // the engine itself, in its line protocol (see dma/README.md); the page shows whatever run the request leaves
+  engine: ({ request: text }) => {
+    const r = call(String(text));
+    if (r.status === 'ok' && /^cmd\s+(build|step|run|reset|phi|strategy|config)\s*$/m.test(text)) apply(call('cmd state'), { fit: /^cmd\s+build/m.test(text) });
+    return r;
+  },
+};
+window.addEventListener('message', (e) => {
+  const m = e.data;
+  if (!m || m.type !== 'ma:call' || e.source !== window.parent) return;
+  if (FRAME_ORIGIN !== '*' && e.origin !== FRAME_ORIGIN) return;
+  const fn = Object.prototype.hasOwnProperty.call(METHODS, m.method) ? METHODS[m.method] : null;
+  if (!fn) { framePost({ type: 'ma:result', id: m.id, ok: false, error: `unknown method ${m.method} (${Object.keys(METHODS).join(', ')})` }); return; }
+  try { framePost({ type: 'ma:result', id: m.id, ok: true, result: fn(m.params || {}) }); } catch (err) { framePost({ type: 'ma:result', id: m.id, ok: false, error: err.message }); }
+});
+
+// ------------------------------------------------------------ start
+// URL parameters (all optional): graph, graph.<param>, edges, start, strategy, strategy.<param>, budget (n or inf),
+// termination, set (repeatable Φ entries), embed=1, panel=1, controls=0, autoplay=1, speed=1..10, theme=light|dark, origin
+const first = { graph: 'tree', params: {}, strategy: 'basicPebble', strategyParams: {}, budget: '1', termination: 'all-pebbled' };
+for (const [k, v] of URLP) {
+  if (k.startsWith('graph.')) first.params[k.slice(6)] = v;
+  else if (k.startsWith('strategy.')) first.strategyParams[k.slice(9)] = v;
+  else if (['graph', 'edges', 'start', 'strategy', 'budget', 'termination'].includes(k)) first[k] = v;
+}
+const sets = URLP.getAll('set'); if (sets.length) first.set = sets;
+try { build(first); } catch (err) { $('#halt').innerHTML = `<div class="banner bad">URL: ${esc(err.message)}</div>`; build({ graph: 'tree' }); }
+if (URLP.get('speed')) $('#speed').value = URLP.get('speed');
+if (URLP.get('autoplay') === '1') startPlay();
+framePost({ type: 'ma:event', system: 'dma', event: 'ready', data: { methods: Object.keys(METHODS), state: frameState() } });
+})();
+</script>
+</body>
+</html>

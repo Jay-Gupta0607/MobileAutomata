@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mobile Automata Simulators</title>
+<meta name="description" content="Simulators for mobile automata exploring graphs: the colour-exploration workbench and the DMA pebble simulator, in Rust compiled to WebAssembly, embeddable in any page.">
+<style>
+:root{
+  --paper:#f6f5fa; --surface:#ffffff; --ink:#241f45; --soft:#6a6389; --rule:#d9d5e8; --pen:#4f3a9e; --pen-soft:#ebe6fb;
+  --code:#f0eef8;
+  --mono:ui-monospace,Menlo,Consolas,monospace; --body:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --paper:#141126; --surface:#1c1833; --ink:#ece9f7; --soft:#a9a2c6; --rule:#372f5a; --pen:#b39dff; --pen-soft:#2a2350; --code:#221d3d;
+}}
+:root[data-theme="dark"]{--paper:#141126; --surface:#1c1833; --ink:#ece9f7; --soft:#a9a2c6; --rule:#372f5a; --pen:#b39dff; --pen-soft:#2a2350; --code:#221d3d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.55}
+.wrap{max-width:1080px;margin:0 auto;padding:0 16px}
+header{padding:40px 0 18px}
+h1{font-size:30px;line-height:1.15;margin:0 0 8px;letter-spacing:-.01em;text-wrap:balance}
+.lede{color:var(--soft);max-width:62ch;margin:0}
+h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--soft);margin:40px 0 12px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.card{background:var(--surface);border:1px solid var(--rule);border-radius:12px;padding:18px 18px 16px;display:flex;flex-direction:column}
+.card h3{margin:0 0 6px;font-size:18px}
+.card p{margin:0 0 10px;color:var(--ink)}
+.card ul{margin:0 0 14px;padding-left:18px;color:var(--soft);font-size:14px}
+.card .actions{margin-top:auto;display:flex;gap:8px;flex-wrap:wrap}
+a.btn,button{font:inherit;font-size:14px;border:1px solid var(--rule);background:var(--surface);color:var(--ink);border-radius:8px;padding:7px 12px;text-decoration:none;cursor:pointer}
+a.btn.primary,button.primary{background:var(--pen);border-color:var(--pen);color:#fff}
+a.btn:hover,button:hover{background:var(--pen-soft)}
+a.btn.primary:hover,button.primary:hover{filter:brightness(1.1);background:var(--pen)}
+a.btn:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid var(--pen);outline-offset:2px}
+select{font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:6px 8px}
+.play{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px}
+@media (max-width:860px){.play{grid-template-columns:1fr}}
+#frame{height:560px;background:var(--surface);border:1px solid var(--rule);border-radius:12px;overflow:hidden}
+.console{background:var(--surface);border:1px solid var(--rule);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;min-height:0}
+.console .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#log{flex:1;min-height:180px;max-height:380px;overflow:auto;margin:0;background:var(--code);border-radius:8px;padding:8px;font:12px/1.45 var(--mono);white-space:pre-wrap;word-break:break-word}
+pre.code{background:var(--code);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;overflow:auto;font:13px/1.5 var(--mono);margin:0}
+table{border-collapse:collapse;width:100%;font-size:14px;background:var(--surface);border:1px solid var(--rule);border-radius:10px;overflow:hidden}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--soft)}
+td code,p code,li code{font-family:var(--mono);font-size:13px;background:var(--code);padding:1px 4px;border-radius:4px}
+.tablewrap{overflow-x:auto}
+footer{color:var(--soft);font-size:13px;padding:40px 0 30px}
+footer a{color:var(--pen)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Mobile automata exploring graphs</h1>
+  <p class="lede">Two simulators for agents that explore graphs with no memory beyond what they write on the vertices. Every rule, step and search runs in Rust compiled to WebAssembly. The pages need no server and no libraries, and each one can be embedded in another page and controlled from it.</p>
+</header>
+
+<h2>Systems</h2>
+<div class="cards">
+  <article class="card">
+    <h3>Colour Exploration Workbench</h3>
+    <p>One deterministic agent with <i>k</i> colours, or two agents that see each other. Each reads its own colour and the colours of its neighbours, and an adversary chooses among neighbours of the same colour.</p>
+    <ul>
+      <li>Draw graphs, write rule tables or rule code, and play the adversary yourself</li>
+      <li>An exact game that searches every adversarial execution</li>
+      <li>The algorithms of the papers: A_TC3, A_C4, A_US5, A_Gen6, A_2x5, A_2x4</li>
+    </ul>
+    <div class="actions"><a class="btn primary" href="workbench/">Open the workbench</a><button type="button" data-try="workbench">Try it embedded ↓</button></div>
+  </article>
+  <article class="card">
+    <h3>DMA Graph Exploration</h3>
+    <p>A deterministic memoryless automaton walks a port-labelled graph. At each vertex it reads <code>(p, d, b)</code>: entry port, degree, and whether the vertex is empty or holds a pebble. It answers with an exit port and an action: abstain, drop or pick.</p>
+    <ul>
+      <li>Paths, rings, random trees, the classes D and C_I, the ladder of Fig. 1, the triangle gadget of Fig. 4, or your own edge list</li>
+      <li>Basic and priority walks σ(δ,p,q), with or without pebbles, and every entry of Φ is editable</li>
+      <li>A finite or infinite pebble budget, and four termination conditions</li>
+    </ul>
+    <div class="actions"><a class="btn primary" href="dma/">Open the DMA simulator</a><button type="button" data-try="dma">Try it embedded ↓</button></div>
+  </article>
+</div>
+
+<h2 id="playground">Embedded, and driven from this page</h2>
+<div class="play">
+  <div id="frame"></div>
+  <div class="console">
+    <div class="row"><label for="sys" style="color:var(--soft);font-size:13px">system</label><select id="sys"><option value="dma">DMA</option><option value="workbench">Workbench</option></select></div>
+    <div class="row" id="buttons"></div>
+    <pre id="log" aria-live="polite"></pre>
+  </div>
+</div>
+
+<h2>Embed one in your page</h2>
+<pre class="code" id="snippet"></pre>
+<p>Without the script, use the iframe on its own: <code>&lt;iframe src="…/dma/?embed=1&amp;graph=cycle&amp;graph.n=8"&gt;</code>. The URL parameters set the starting configuration. To drive the iframe from your page, post <code>{type:'ma:call', id, method, params}</code> messages to it. It answers with <code>{type:'ma:result', id, ok, result|error}</code>, and it posts <code>{type:'ma:event', event:'ready'|'update', data}</code> on its own.</p>
+
+<h2>API reference</h2>
+<div class="tablewrap"><table>
+  <thead><tr><th>system</th><th>method</th><th>params</th><th>does</th></tr></thead>
+  <tbody>
+    <tr><td>both</td><td><code>state</code></td><td></td><td>the current configuration and run</td></tr>
+    <tr><td>both</td><td><code>engine</code></td><td><code>{request}</code></td><td>sends a raw request, in the line protocol of the Rust engine, and returns its JSON answer</td></tr>
+    <tr><td>both</td><td><code>step</code></td><td><code>{count}</code></td><td>steps (the workbench's automatic adversary chooses; <code>{choice}</code> lets you choose instead)</td></tr>
+    <tr><td>both</td><td><code>play</code> / <code>pause</code></td><td><code>{speed}</code> 1–10</td><td>starts and stops the animation</td></tr>
+    <tr><td>both</td><td><code>reset</code></td><td>DMA: <code>{budget, termination}</code></td><td>back to the start</td></tr>
+    <tr><td>DMA</td><td><code>catalog</code></td><td></td><td>graph families, strategies and terminations, with their parameters</td></tr>
+    <tr><td>DMA</td><td><code>build</code></td><td><code>{graph, params, edges, start, strategy, strategyParams, budget, termination, set}</code></td><td>a new graph and run</td></tr>
+    <tr><td>DMA</td><td><code>run</code></td><td><code>{max}</code></td><td>steps until the run halts</td></tr>
+    <tr><td>DMA</td><td><code>strategy</code></td><td><code>{strategy, params}</code></td><td>replaces Φ with a preset</td></tr>
+    <tr><td>DMA</td><td><code>setPhi</code></td><td><code>{set: ['start drop 0', '3 0 f abstain 2']}</code></td><td>changes entries of Φ</td></tr>
+    <tr><td>Workbench</td><td><code>loadGraph</code></td><td><code>{text: 'n start u-v,…', coords?}</code></td><td>loads a new graph</td></tr>
+    <tr><td>Workbench</td><td><code>preset</code> / <code>presets</code></td><td><code>{name}</code></td><td>loads a preset graph with its rule</td></tr>
+    <tr><td>Workbench</td><td><code>setRule</code></td><td><code>{rule, k, table, agents}</code></td><td>sets the rule (e.g. <code>agen6</code>), the colours, table rows (<code>row paint&gt;target;…</code>) and the number of agents</td></tr>
+    <tr><td>Workbench</td><td><code>analyse</code></td><td><code>{kind: 'exact'|'walks', cap, walks}</code></td><td>searches all executions and returns the verdict</td></tr>
+    <tr><td>Workbench</td><td><code>tab</code></td><td><code>{name}</code></td><td>shows the play, rules or analysis panel</td></tr>
+  </tbody>
+</table></div>
+<p>Common URL parameters: <code>embed=1</code>, <code>autoplay=1</code>, <code>speed</code>, and <code>origin</code> (embed.js sets it to your page's origin, so that messages go only there). DMA: <code>graph</code>, <code>graph.&lt;param&gt;</code>, <code>edges</code>, <code>start</code>, <code>strategy</code>, <code>strategy.&lt;param&gt;</code>, <code>budget</code> (a number or <code>inf</code>), <code>termination</code>, <code>set</code> (repeatable), <code>panel=1</code>, <code>controls=0</code> and <code>theme</code>. Workbench: <code>preset</code>, <code>graph</code>, <code>k</code>, <code>rule</code>, <code>agents</code>, <code>table</code>, <code>tab</code>, <code>panel=0</code> and <code>tools=0</code>.</p>
+
+<footer>Source, build and tests: <a href="https://github.com/drdebmath/MobileAutomata">github.com/drdebmath/MobileAutomata</a>.</footer>
+</div>
+
+<script src="embed.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = (s) => document.querySelector(s);
+  const DEMOS = {
+    dma: {
+      params: { graph: 'cycle', 'graph.n': 8, strategy: 'basicPebble', budget: 'inf', termination: 'all-pebbled' },
+      buttons: [
+        ['step ×1', (s) => s.call('step', { count: 1 })],
+        ['play', (s) => s.call('play', { speed: 6 })],
+        ['pause', (s) => s.call('pause')],
+        ['build: triangle gadget', (s) => s.call('build', { graph: 'triangle', params: { k: 4, tailLen: 2 }, strategy: 'priorityPebble', strategyParams: { delta: 3, p: 0, q: 1 }, budget: 'inf', termination: 'never' })],
+        ['run to end', (s) => s.call('run', { max: 5000 })],
+        ['reset', (s) => s.call('reset')],
+      ],
+      snippet: `<script src="${new URL('embed.js', location.href).href}"><\/script>
+<div id="sim" style="height:520px"></div>
+<script>
+  const sim = MobileAutomata.embed('#sim', {
+    system: 'dma',
+    params: { graph: 'cycle', 'graph.n': 8, budget: 'inf' },
+  });
+  sim.on('update', (u) => console.log('at', u.state.cur, 'placed', u.state.placed));
+  sim.ready.then(async () => {
+    await sim.call('step', { count: 3 });
+    const r = await sim.call('run', { max: 1000 });
+    console.log(r.state.halt);
+  });
+<\/script>`,
+    },
+    workbench: {
+      params: { preset: 'agen6triangle', panel: '0' },
+      buttons: [
+        ['step (auto)', (s) => s.call('step', { count: 1 })],
+        ['play', (s) => s.call('play', { speed: 5 })],
+        ['pause', (s) => s.call('pause')],
+        ['preset: A_C4 fig 2a', (s) => s.call('preset', { name: 'ac4fig2a' })],
+        ['exact game', (s) => s.call('analyse', { kind: 'exact' }).then((r) => ({ status: r.status, reason: r.reason, positions: r.positions }))],
+        ['reset', (s) => s.call('reset')],
+      ],
+      snippet: `<script src="${new URL('embed.js', location.href).href}"><\/script>
+<div id="wb" style="height:560px"></div>
+<script>
+  const wb = MobileAutomata.embed('#wb', {
+    system: 'workbench',
+    params: { preset: 'agen6triangle', panel: '0' },
+  });
+  wb.ready.then(async () => {
+    await wb.call('setRule', { rule: 'agen6', k: 6 });
+    const verdict = await wb.call('analyse', { kind: 'exact' });
+    console.log(verdict.status);            // "explores" or "fails"
+  });
+<\/script>`,
+    },
+  };
+  let sim = null;
+  const log = (s) => { const el = $('#log'); el.textContent = (s + '\n' + el.textContent).slice(0, 6000); };
+  const brief = (v) => { const t = JSON.stringify(v, (k, x) => (k === 'phi' || k === 'graph' || k === 'positions' || k === 'trace' ? undefined : x)); return t && t.length > 300 ? t.slice(0, 300) + '…' : t; };
+  function show(system) {
+    if (sim) sim.destroy();
+    $('#log').textContent = '';
+    $('#sys').value = system;
+    const d = DEMOS[system];
+    sim = MobileAutomata.embed('#frame', { system, params: d.params });
+    sim.ready.then((r) => log(`ready · methods: ${r.methods.join(', ')}`));
+    let n = 0; sim.on('update', () => { if (++n % 10 === 1) log(`update #${n}`); });
+    $('#buttons').innerHTML = '';
+    for (const [label, fn] of d.buttons) {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+      b.addEventListener('click', () => { log(`→ ${label}`); fn(sim).then((r) => log(`← ${brief(r)}`), (e) => log(`✗ ${e.message}`)); });
+      $('#buttons').appendChild(b);
+    }
+    $('#snippet').textContent = d.snippet;
+  }
+  $('#sys').addEventListener('change', (e) => show(e.target.value));
+  document.querySelectorAll('[data-try]').forEach((b) => b.addEventListener('click', () => { show(b.dataset.try); $('#playground').scrollIntoView({ behavior: 'smooth' }); }));
+  show('dma');
+})();
+</script>
+</body>
+</html>

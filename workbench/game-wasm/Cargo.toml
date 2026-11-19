@@ -10,9 +10,4 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 
-[profile.release]
-opt-level = "s"
-lto = true
-codegen-units = 1
-panic = "abort"
-strip = true
+# the release profile is the workspace's (../../Cargo.toml)

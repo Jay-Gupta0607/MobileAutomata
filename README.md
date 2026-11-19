@@ -1,52 +1,97 @@
 # MobileAutomata
 
-Simulators for mobile automata exploring graphs.
+Simulators for mobile automata that explore graphs.  The site is served at <https://drdebmath.github.io/MobileAutomata/>
+from [`docs/`](docs/).  Every engine is Rust compiled to WebAssembly with no dependencies.  The pages are plain HTML
+with no libraries, and each system can be embedded in another page and controlled from it.
 
-* **Colour Exploration Workbench** — served at <https://drdebmath.github.io/MobileAutomata/>
-  from [`docs/`](docs/): one deterministic agent with `k` colours, rows `own.bag`,
-  actions `paint>target`, an adversary choosing among same-coloured neighbours.
-  Draw a graph by clicking, write a rule table or grow it row by row while playing,
-  play the adversary yourself, and search **every** adversarial execution with the
-  exact game.  Rust compiled to WebAssembly, no dependencies.  Source and build
-  script in [`workbench/`](workbench/) (`sh workbench/build.sh` rewrites
-  `docs/index.html`).
-  A second mode, **two agents** (the *agents* box), runs one of two built-in rules for two agents that see each other:
-  A_2x5, five colours, the agents take turns (the five colours that one agent manages only on restricted classes), or A_2x4,
-  four colours, the agents act together (a colleague's eleven-rule sheet).  Both have been checked on every connected graph
-  of up to eight vertices; neither is proved for all graphs (see [`workbench/README.md`](workbench/README.md), "Two agents",
-  for the models, their assumptions and what is checked).
-* **DMA Graph Exploration Simulator** — the original cytoscape-based simulator,
-  now in [`dma-simulator/`](dma-simulator/) (open its `index.html`).
+| system | page | engine | what it is |
+|---|---|---|---|
+| **Index** | [`docs/index.html`](docs/index.html) (from [`site/`](site/)) | — | the systems, a live embedding demo and the API reference |
+| **Colour Exploration Workbench** | [`docs/workbench/`](docs/workbench/) | [`workbench/game-wasm`](workbench/game-wasm) | one deterministic agent with `k` colours, or two agents that see each other; rows `own.bag`, actions `paint>target`, an adversary choosing among same-coloured neighbours; draw a graph, write a rule, play the adversary, or search **every** adversarial execution with the exact game. See [`workbench/README.md`](workbench/README.md). |
+| **DMA Graph Exploration** | [`docs/dma/`](docs/dma/) | [`dma/dma-wasm`](dma/dma-wasm) | a deterministic memoryless automaton with pebbles on a port-labelled graph: the paper's graph families, basic and priority walks σ(δ,p,q), an editable Φ, pebble budgets and termination conditions. See [`dma/README.md`](dma/README.md). |
+
+The DMA simulator was a JavaScript and cytoscape page (`dma-simulator/`, in the git history).  It is now a Rust crate
+that does the graphs, Φ, the step function, the layout and the SVG picture.  The port was checked against the old
+JavaScript step for step on 720 configurations (9 graphs × 5 strategies × 4 budgets × 4 terminations, up to 400 steps
+each), with no differences.  The one exception is a graph where the old page crashed (see the ladder below).
 
 ## Quick start
 
-**Just use it (nothing to install).**  Open [`docs/index.html`](docs/index.html) in a browser: double-click it.  It is
-one self-contained file with the engine built in, and it is the page GitHub Pages serves.
+**Just use it.**  Open [`docs/index.html`](docs/index.html), [`docs/workbench/index.html`](docs/workbench/index.html)
+or [`docs/dma/index.html`](docs/dma/index.html) in a browser.  Each simulator page is a single file with its engine
+inlined, so it opens straight from disk.
 
-    git clone https://github.com/drdebmath/MobileAutomata.git
-    cd MobileAutomata
-    # then open docs/index.html
+**Build and test**
 
-(While a change is still a branch or a pull request, `git checkout` that branch first.)
-
-**Serve the source page** (Python 3):
-
-    python -m http.server 8000 --directory workbench/site
-
-and open <http://localhost:8000>.  The source page `workbench/site/index.html` cannot be opened by double-clicking it:
-a browser will not let a page loaded from disk fetch `game.wasm` ("Failed to fetch").
-
-**Rebuild, test, use the command line** (see [`workbench/README.md`](workbench/README.md) for all of it):
-
-| To | Needs | Run |
+| To | Needs | Run (from the repository root) |
 |---|---|---|
-| rebuild `docs/index.html` and `workbench/site/game.wasm` | Rust 1.78 or newer and `rustup target add wasm32-unknown-unknown`; `sh` and `python3` (Git Bash on Windows) | `sh workbench/build.sh` |
-| run the engine, tool and fixture tests | Rust (on Windows also the Visual Studio C++ Build Tools) | `cd workbench/game-wasm` then `cargo test` |
-| run the page and WebAssembly checks | Node 18 or newer | `node testdata/check_page_play.mjs`, `check_page_logic.mjs`, `check_wasm_parity.mjs`, `check_paper_templates.mjs` (from `workbench/game-wasm`) |
-| explore a graph from the command line | Rust | `cargo run --bin explore -- --help` (from `workbench/game-wasm`) |
+| rebuild both engines and all of `docs/` | Rust 1.78+, `rustup target add wasm32-unknown-unknown`, `sh`, `python3` | `sh build.sh` |
+| run the Rust tests of both engines | Rust | `cargo test` |
+| run the page and WebAssembly checks | Node 18+ | `node dma/dma-wasm/testdata/check_dma_wasm.mjs`, and from `workbench/game-wasm`: `node testdata/check_page_play.mjs`, `check_page_logic.mjs`, `check_wasm_parity.mjs`, `check_paper_templates.mjs` |
+| explore a graph from the command line | Rust | `cargo run -p game-wasm --bin explore -- --help` |
+| serve the source pages | Python 3 | `python -m http.server 8000 --directory workbench/site` (or `dma/site`) |
+
+The repository is one Cargo workspace (`Cargo.toml`): `workbench/game-wasm` and `dma/dma-wasm`, one `Cargo.lock`,
+one `target/`.
+
+## Embedding
+
+Include `embed.js` and give it an element:
+
+```html
+<script src="https://drdebmath.github.io/MobileAutomata/embed.js"></script>
+<div id="sim" style="height:520px"></div>
+<script>
+  const sim = MobileAutomata.embed('#sim', { system: 'dma', params: { graph: 'cycle', 'graph.n': 8, budget: 'inf' } });
+  sim.on('update', (u) => console.log(u.state.cur));
+  sim.ready.then(async () => {
+    await sim.call('step', { count: 3 });
+    console.log((await sim.call('run', { max: 1000 })).state.halt);   // "All nodes pebbled"
+  });
+</script>
+```
+
+`MobileAutomata.embed(target, { system, params, width, height, base })` returns `{ iframe, ready, call(method,
+params), on(event, fn), destroy() }`.  `MobileAutomata.url(system, params)` gives the iframe URL alone.
+
+**Without the script.** Point an iframe at `…/dma/?embed=1&…` or `…/workbench/?embed=1&…` and use `postMessage`:
+
+    host → frame   { type: 'ma:call', id, method, params }
+    frame → host   { type: 'ma:result', id, ok, result | error }
+                   { type: 'ma:event', system, event: 'ready' | 'update', data }
+
+A page in an iframe is embedded by default; `embed=0` turns that off.  An embedded workbench neither reads nor writes
+the visitor's saved workbench (`localStorage`).  `origin=<host origin>` limits both directions to that origin.
+`embed.js` sets it to your page's origin, so messages go only there.
+
+| system | method | params | does |
+|---|---|---|---|
+| both | `state` | | the configuration and the run |
+| both | `engine` | `{request}` | sends a raw request in the engine's line protocol and returns its JSON |
+| both | `step` | `{count}` (workbench also `{choice}`) | steps (the workbench's automatic adversary chooses) |
+| both | `play` / `pause` | `{speed}` 1–10 | starts and stops the animation |
+| both | `reset` | DMA: `{budget, termination}` | back to the start |
+| DMA | `catalog` | | graph families, strategies and terminations with their parameters |
+| DMA | `build` | `{graph, params, edges, start, strategy, strategyParams, budget, termination, set}` | a new graph and run |
+| DMA | `run` | `{max}` | steps until the run halts |
+| DMA | `strategy` | `{strategy, params}` | replaces Φ with a preset |
+| DMA | `setPhi` | `{set: ['start drop 0', '3 0 f abstain 2']}` | changes entries of Φ |
+| Workbench | `loadGraph` | `{text: 'n start u-v,…', coords?}` | loads a new graph |
+| Workbench | `preset` / `presets` | `{name}` | loads a preset graph with its rule, or lists the presets |
+| Workbench | `setRule` | `{rule, k, table, agents}` | sets the rule, the colours, table rows (`row paint>target;…`) and the number of agents |
+| Workbench | `analyse` | `{kind: 'exact' \| 'walks', cap, walks}` | the exact game or random walks; returns the engine's verdict |
+| Workbench | `tab` | `{name}` | shows the play, rules or analysis panel |
+
+URL parameters:
+
+* **DMA:** `graph`, `graph.<param>`, `edges`, `start`, `strategy`, `strategy.<param>`, `budget` (a number or `inf`),
+  `termination`, `set` (repeatable), `panel=1` (keeps the side panel), `controls=0` (hides the compact bar), `theme`,
+  `autoplay=1` and `speed`.
+* **Workbench:** `preset`, `graph`, `k`, `rule`, `agents`, `table`, `tab`, `panel=0` (hides the side panel), `tools=0`
+  (hides the header), `autoplay=1` and `speed`.
 
 ## Hosting
 
-GitHub Pages serves the `docs/` folder of `main` (Settings → Pages → Deploy from a
-branch → `main` / `docs`).  The served site is a single file, `docs/index.html`,
-with the WebAssembly engine inlined, so nothing else is needed.
+GitHub Pages serves the `docs/` folder of `main` (Settings → Pages → Deploy from a branch → `main` / `docs`).
+`sh build.sh` writes everything in it.  The workbench moved from `docs/index.html` to `docs/workbench/`, and the
+index page now links to it.

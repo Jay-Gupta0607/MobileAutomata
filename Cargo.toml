@@ -1,0 +1,13 @@
+# One workspace for the WebAssembly engines of the site (see README.md):
+#   workbench/game-wasm   the colour-exploration workbench (one or two agents, k colours, the exact game)
+#   dma/dma-wasm          the DMA simulator (port-labelled graphs, pebbles, a transition table)
+[workspace]
+members = ["workbench/game-wasm", "dma/dma-wasm"]
+resolver = "2"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

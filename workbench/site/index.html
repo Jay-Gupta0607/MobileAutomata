@@ -75,10 +75,19 @@ textarea{width:100%;min-height:90px;font-family:var(--mono);font-size:12px}
 @media (prefers-reduced-motion:reduce){.node.option .halo{animation:none;opacity:.7}}
 .footer{padding:8px 16px;border-top:1px solid var(--rule);color:var(--soft);font-size:12px;background:var(--surface)}
 kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--rule);border-radius:4px;padding:0 4px}
+header a.home{color:var(--soft);text-decoration:none;font-size:12.5px}
+header a.home:hover{color:var(--pen)}
+/* embedded in an iframe (?embed=1): no title, no footer; ?panel=0 drops the side panel, ?tools=0 the header */
+body.embed header h1,body.embed header a.home,body.embed .footer{display:none}
+body.embed header{padding:6px 10px}
+body.nopanel main{grid-template-columns:1fr}
+body.nopanel aside{display:none}
+body.notools header{display:none}
 </style>
 </head>
 <body>
 <header>
+  <a class="home" href="../" title="All simulators">← simulators</a>
   <h1>Colour Exploration Workbench</h1>
   <div class="group" role="group" aria-label="Drawing mode">
     <button type="button" data-mode="node" aria-pressed="true" title="Click empty space to add a vertex (N)">Add vertex</button>
@@ -605,6 +614,13 @@ function startWorker() {
 if (bytes) startWorker();
 function runInWorker(text) { return new Promise(async (res) => { await workerReady; const id = ++jobId; pending.set(id, res); worker.postMessage({ type: 'run', id, text }); }); }
 
+// ------------------------------------------------------------ embedding
+// ?embed=1 (or being inside a frame with ?embed unset): the page is a component of another page.  It neither restores
+// nor saves the visitor's own workbench (localStorage), and answers the frame API (see the end of this script).
+const URLP = typeof location === 'undefined' ? new Map() : new URLSearchParams(location.search); // a Map where there is no page address (the Node checks)
+const IN_FRAME = typeof window !== 'undefined' && (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+const EMBED = URLP.has('embed') ? URLP.get('embed') !== '0' : IN_FRAME;
+
 // ------------------------------------------------------------ state
 const state = {
   k: 5, nodes: [], edges: [], start: 0, mode: 'node', edgeFrom: null, drag: null,
@@ -986,7 +1002,7 @@ function bagChips(rowText) {
 }
 
 // ------------------------------------------------------------ persistence (per-browser convenience only)
-function save() { state.tableStops = undefined; try { localStorage.setItem('cew.state', JSON.stringify({ k: state.k, nodes: state.nodes, edges: state.edges, start: state.start, table: [...state.table.entries()], def: state.def, sweep: state.sweep, algoSrc: state.algoSrc, agents: state.agents, back: state.back, twoRule: state.twoRule })); } catch (e) { /* storage unavailable */ } }
+function save() { state.tableStops = undefined; if (EMBED) return; try { localStorage.setItem('cew.state', JSON.stringify({ k: state.k, nodes: state.nodes, edges: state.edges, start: state.start, table: [...state.table.entries()], def: state.def, sweep: state.sweep, algoSrc: state.algoSrc, agents: state.agents, back: state.back, twoRule: state.twoRule })); } catch (e) { /* storage unavailable */ } }
 function restore() {
   try { const s = JSON.parse(localStorage.getItem('cew.state') || 'null'); if (!s || !s.nodes || !s.nodes.length) return false; state.k = s.k || 5; state.nodes = s.nodes; state.edges = s.edges || []; state.start = s.start || 0; state.table = new Map(s.table || []); state.def = s.def || 'none'; state.sweep = s.sweep || [0, 4, 0]; state.algoSrc = s.algoSrc || ''; state.agents = s.agents === 2 ? 2 : 1; state.back = s.back || null; state.twoRule = s.twoRule === 'a2c4' ? 'a2c4' : 'a2c5'; if (state.agents === 2) { state.def = state.twoRule; state.algoSrc = ''; } return true; } catch (e) { return false; }
 }
@@ -1145,7 +1161,7 @@ function renderColourHint() {
   el.textContent = h ? h.text : ''; el.className = 'khint' + (h && h.warn ? ' warn' : '');
 }
 function renderAgentHint() { $('#agents').value = String(state.agents); $('#ahint').textContent = state.agents === 2 ? (state.def === 'a2c4' ? 'two agents act together' : 'two agents see each other') : ''; }
-function render() { renderGraph(); renderPlay(); renderRules(); renderLegend(); renderHint(); renderColourHint(); renderAgentHint(); }
+function render() { renderGraph(); renderPlay(); renderRules(); renderLegend(); renderHint(); renderColourHint(); renderAgentHint(); frameUpdate(); }
 // One agent or two.  Choosing two brings the rule two agents ran last (A_2x5 by default, A_2x4 if chosen) and its colours, and keeps the one-agent colours, rule and code to give back
 // when one agent is chosen again (a table is not used with two agents, and is not touched).  Callers reset the play and redraw.
 function applyAgents(n) {
@@ -1404,7 +1420,7 @@ async function analyse(cmd) {
   const extra = cmd === 'exact' ? { cap: Math.max(1000, +$('#cap').value || 1000000) } : { walks: Math.max(0, +$('#walks').value || 0), budget: 200000 };
   const r = await runInWorker(requestText(cmd, extra));
   $('#b-exact').disabled = false; $('#b-walks').disabled = state.agents === 2; $('#b-cancel').disabled = true;
-  if (!r) return;
+  if (!r) return r;
   let s = '';
   if (r.status === 'error') s = `<div class="banner bad">${r.message}</div>`;
   else if (r.status === 'undefined') { s = `<div class="banner warn">The rule has no action for the row <span class="mono">${r.row}</span> ${bagChips(r.row)}, reached after ${r.path.steps.length} steps. Load the path to see the position and define the row in the Play tab.</div><div class="row"><button type="button" id="b-load-path">Load path</button></div>`; }
@@ -1414,6 +1430,7 @@ async function analyse(cmd) {
   out.innerHTML = s;
   const lt = $('#b-load-trace'); if (lt) lt.addEventListener('click', () => loadReplay(r.trace));
   const lp = $('#b-load-path'); if (lp) lp.addEventListener('click', () => { loadReplay(r.path); const rp = state.replay; let guard = 0; while (rp.index < rp.steps.length && state.play.pending && guard++ < 10000) stepOnce(true); render(); });
+  return r;
 }
 
 // ------------------------------------------------------------ canvas interaction
@@ -1521,9 +1538,98 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === ' ') { e.preventDefault(); togglePlay(); }
 });
 
+// ------------------------------------------------------------ frame API
+// A host page talks to this page in an iframe with window.postMessage (docs/embed.js wraps it):
+//   host → frame  { type: 'ma:call', id, method, params }
+//   frame → host  { type: 'ma:result', id, ok, result | error }
+//                 { type: 'ma:event', system: 'workbench', event: 'ready' | 'update', data }
+// ?origin=https://host.example restricts both directions to that origin (default: any).
+const FRAME_ORIGIN = URLP.get('origin') || '*';
+function framePost(msg) { if (IN_FRAME) window.parent.postMessage(msg, FRAME_ORIGIN); }
+function frameState() {
+  const p = state.play;
+  return {
+    system: 'workbench', k: state.k, agents: state.agents, rule: defaultName(), graph: graphText(), start: state.start,
+    tableRows: state.table.size, playing: state.playing,
+    play: p ? { cur: p.cur, cur2: state.agents === 2 ? p.cur2 : undefined, colours: p.colours.slice(), visited: [...p.vis].sort((a, b) => a - b), steps: p.steps.length,
+      done: p.done ? JSON.parse(JSON.stringify(p.done)) : null,
+      pending: p.pending ? { row: p.pending.row, paint: p.pending.paint, target: p.pending.target, options: p.pending.options.slice(), auto: p.pending.auto } : null,
+      defining: state.defining ? { ...state.defining } : null } : null,
+  };
+}
+let frameQueued = false;
+function frameUpdate() { if (!IN_FRAME || frameQueued) return; frameQueued = true; Promise.resolve().then(() => { frameQueued = false; framePost({ type: 'ma:event', system: 'workbench', event: 'update', data: frameState() }); }); }
+function frameRule(rule, k, table, agents) {
+  if (agents !== undefined) { const a = +agents === 2 ? 2 : 1; if (a !== state.agents) applyAgents(a); }
+  if (rule !== undefined) {
+    if (state.agents === 2) { if (rule !== 'a2c5' && rule !== 'a2c4') throw new Error('two agents run a2c5 or a2c4'); setTwoRule(rule); state.k = COLOUR_NEED[rule] ? COLOUR_NEED[rule].n : state.k; }
+    else {
+      const names = [...$('#default').options].map((o) => o.value);
+      if (!names.includes(rule) && !/^sweep:\d+,\d+,\d+$/.test(rule)) throw new Error(`unknown rule ${rule} (one of ${names.join(', ')}, or sweep:c,t,p)`);
+      if (rule.startsWith('sweep:')) { state.def = 'sweep'; state.sweep = rule.slice(6).split(',').map(Number); } else state.def = rule;
+      if (paperAlgo(state.def) && state.k < COLOUR_NEED[state.def].n) state.k = COLOUR_NEED[state.def].n;
+      $('#default').value = state.def;
+    }
+  }
+  if (k !== undefined) { const kk = Math.round(+k); if (!(kk >= 2 && kk <= 6)) throw new Error('k must be between 2 and 6'); state.k = kk; }
+  if (table !== undefined) state.table = parseTableText(String(table).replace(/;/g, '\n'));
+  $('#k').value = state.k; $('#agents').value = String(state.agents);
+}
+const FRAME_METHODS = {
+  state: () => frameState(),
+  presets: () => Object.keys(PRESETS),
+  // the engine itself: a request in its line protocol (see workbench/README.md), answered in the worker
+  engine: async ({ request }) => { if (!bytes) throw new Error('engine not loaded'); return await runInWorker(String(request)); },
+  loadGraph: ({ text, coords, box }) => { loadGraphText(String(text), coords, box || (coords ? [1000, 640] : undefined)); return frameState(); },
+  preset: ({ name }) => { if (!PRESETS[name]) throw new Error(`unknown preset ${name}`); state.table = new Map(); state.algoSrc = ''; state.algo = null; applyPreset(name); return frameState(); },
+  setRule: ({ rule, k, table, agents }) => { frameRule(rule, k, table, agents); forgetAnalysis(); save(); resetPlay(); render(); return frameState(); },
+  reset: () => { resetPlay(); render(); return frameState(); },
+  step: ({ count = 1, choice } = {}) => {
+    stopPlay();
+    if (choice !== undefined) { const p = state.play; if (!p || !p.pending || !p.pending.options.includes(+choice)) throw new Error('choice: not one of the pending options'); applyChoice(+choice); count--; }
+    for (let i = 0; i < Math.min(count, 1e6) && state.play && state.play.pending && !state.play.done; i++) stepOnce(true);
+    render(); return frameState();
+  },
+  play: ({ speed } = {}) => { if (speed !== undefined) $('#speed').value = String(Math.max(1, Math.min(10, +speed))); if (!state.playing) togglePlay(); return frameState(); },
+  pause: () => { stopPlay(); return frameState(); },
+  analyse: async ({ kind = 'exact', cap, walks } = {}) => {
+    if (kind !== 'exact' && kind !== 'walks') throw new Error('kind: exact or walks');
+    if (cap !== undefined) $('#cap').value = String(cap);
+    if (walks !== undefined) $('#walks').value = String(walks);
+    switchTab('analysis'); return await analyse(kind);
+  },
+  tab: ({ name }) => { switchTab(name); return name; },
+};
+if (typeof window !== 'undefined') window.addEventListener('message', async (e) => {
+  const m = e.data;
+  if (!m || m.type !== 'ma:call' || e.source !== window.parent) return;
+  if (FRAME_ORIGIN !== '*' && e.origin !== FRAME_ORIGIN) return;
+  const reply = (body) => framePost({ type: 'ma:result', id: m.id, ...body });
+  const fn = Object.prototype.hasOwnProperty.call(FRAME_METHODS, m.method) ? FRAME_METHODS[m.method] : null;
+  if (!fn) { reply({ ok: false, error: `unknown method ${m.method} (${Object.keys(FRAME_METHODS).join(', ')})` }); return; }
+  try { reply({ ok: true, result: await fn(m.params || {}) }); } catch (err) { reply({ ok: false, error: err.message }); }
+});
+
 // ------------------------------------------------------------ start
-if (!restore()) { const pr = PRESETS.sketch1; state.k = 5; loadGraphText(pr.text, pr.coords, pr.box); state.def = 'sigma'; save(); }
+// URL parameters (all optional): embed=1 panel=0 tools=0 preset=<name> graph=<n start u-v,...> k=<2..6> rule=<name>
+// agents=<1|2> table=<row paint>target;...> tab=<play|rules|analysis> autoplay=1 speed=<1..10>
+if (EMBED) document.body.classList.add('embed');
+if (URLP.get('panel') === '0') document.body.classList.add('nopanel');
+if (URLP.get('tools') === '0') document.body.classList.add('notools');
+const fromUrl = ['preset', 'graph', 'k', 'rule', 'agents', 'table'].some((x) => URLP.has(x));
+if ((EMBED || fromUrl) || !restore()) { const pr = PRESETS.sketch1; state.k = 5; loadGraphText(pr.text, pr.coords, pr.box); state.def = 'sigma'; save(); }
+try {
+  if (URLP.has('preset')) FRAME_METHODS.preset({ name: URLP.get('preset') });
+  if (URLP.has('graph')) loadGraphText(URLP.get('graph'));
+  if (['k', 'rule', 'agents', 'table'].some((x) => URLP.has(x))) frameRule(URLP.get('rule') ?? undefined, URLP.get('k') ?? undefined, URLP.get('table') ?? undefined, URLP.get('agents') ?? undefined);
+  if (URLP.has('tab')) switchTab(URLP.get('tab'));
+} catch (err) { flash('URL: ' + String(err.message).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)); }
 $('#k').value = state.k; $('#agents').value = String(state.agents);
+Promise.resolve().then(() => { // after the first render below
+  if (URLP.get('speed')) $('#speed').value = URLP.get('speed');
+  if (URLP.get('autoplay') === '1') togglePlay();
+  framePost({ type: 'ma:event', system: 'workbench', event: 'ready', data: { methods: Object.keys(FRAME_METHODS), engine: !!engine, state: frameState() } });
+});
 resetPlay(); render();
 })();
 </script>

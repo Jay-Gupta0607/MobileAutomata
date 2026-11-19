@@ -1,6 +1,6 @@
 // Sends every fixture of testdata/fixtures to the WebAssembly build (site/game.wasm) and compares the
 // answer with the expected NAME.json, the file the native engine is held to by `cargo test --test fixtures`.
-// It also checks that docs/index.html (what GitHub Pages serves) embeds this very build.
+// It also checks that docs/workbench/index.html (what GitHub Pages serves) embeds this very build.
 //   node testdata/check_wasm_parity.mjs          (after `sh workbench/build.sh`)
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -87,9 +87,9 @@ if (names.length < 20) { console.log(`only ${names.length} fixtures found`); bad
 
 // the Pages file must embed exactly this build
 const b64 = wasmBytes.toString('base64');
-const docs = readFileSync(join(workbench, '..', 'docs', 'index.html'), 'utf8');
-if (docs.includes(`const WASM_B64 = "${b64}";`)) console.log('ok    docs/index.html embeds site/game.wasm');
-else { bad++; console.log('FAIL  docs/index.html does not embed the current site/game.wasm (run sh workbench/build.sh)'); }
+const docs = readFileSync(join(workbench, '..', 'docs', 'workbench', 'index.html'), 'utf8');
+if (docs.includes(`const WASM_B64 = "${b64}";`)) console.log('ok    docs/workbench/index.html embeds site/game.wasm');
+else { bad++; console.log('FAIL  docs/workbench/index.html does not embed the current site/game.wasm (run sh build.sh)'); }
 
 console.log(bad === 0 ? `all ${names.length} fixtures match in WebAssembly` : `${bad} problem(s)`);
 process.exitCode = bad === 0 ? 0 : 1; // not process.exit(): it can cut off piped output (and trips a libuv assertion on Windows)
