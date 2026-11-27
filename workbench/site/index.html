@@ -1198,14 +1198,15 @@ function renderColourHint() {
 const AGENT_HINT = { a2c5: 'two agents see each other', a2c4: 'two agents act together (communicating)', a2c4n: 'two agents, separate rules (non communicating)' };
 function renderAgentHint() { $('#agents').value = String(state.agents); $('#ahint').textContent = state.agents === 2 ? AGENT_HINT[state.def] || 'two agents' : ''; }
 function render() { renderGraph(); renderPlay(); renderRules(); renderLegend(); renderHint(); renderColourHint(); renderAgentHint(); frameUpdate(); }
-// One agent or two.  Choosing two brings the rule two agents ran last (A_2x5 by default, A_2x4 if chosen) and its colours, and keeps the one-agent colours, rule and code to give back
-// when one agent is chosen again (a table is not used with two agents, and is not touched).  Callers reset the play and redraw.
+// One agent or two.  Choosing two brings the rule two agents ran last (A_2x5 by default, A_2x4 or A_2x4n if chosen) and exactly its colours
+// (as the colours box keeps them in step: five for A_2x5, four for the others, whatever one agent had), and keeps the one-agent colours, rule
+// and code to give back when one agent is chosen again (a table is not used with two agents, and is not touched).  Callers reset the play and redraw.
 function applyAgents(n) {
   if (n === state.agents) return;
   if (n === 2) {
     state.back = { k: state.k, def: state.def, algoSrc: state.algoSrc };
     state.agents = 2; state.def = state.twoRule; state.algoSrc = ''; state.algo = null; state.algoError = null;
-    if (state.k < COLOUR_NEED[state.def].n) state.k = COLOUR_NEED[state.def].n;
+    state.k = COLOUR_NEED[state.def].n;
   } else {
     const b = state.back; state.back = null; state.agents = 1;
     state.def = b && !TWO_RULES.includes(b.def) ? b.def : 'none'; state.algoSrc = b ? b.algoSrc : ''; state.algo = null; state.algoError = null;

@@ -63,6 +63,8 @@ or newer.
   communicating*).  The number of colours is set to the rule's, and the other way round: with two agents, choosing **5 colours**
   in the colours box selects A_2x5 and choosing **4 colours** selects A_2x4, or leaves A_2x4n in use if it is the one chosen
   (another number leaves the rule as it is; the hint says when it has too few colours).
+  Choosing two agents brings the rule they ran last with exactly its colours, whatever one agent had; one agent gets its
+  own number of colours back.
   Tables and code are for one agent (they are kept untouched, and come back when you choose one agent again).  The
   graph shows agent A (purple ring) and agent B (amber ring).  With A_2x5 the Play tab names the agent that acts at each step
   (A works, B marks the head and follows) and the ledger tags rules T1 to T21; with A_2x4 one rule fires for the pair, both

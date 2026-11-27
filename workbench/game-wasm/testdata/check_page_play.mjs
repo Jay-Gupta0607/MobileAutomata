@@ -715,6 +715,17 @@ same([P.state.k, P.state.def, hintText()], [3, 'a2c4n', 'A_2x4n needs 4 colours 
 Object.assign(P.state, { k: 5, def: 'sigma', agents: 1, back: null, twoRule: 'a2c5', table: new Map(), algoSrc: '', algo: null, algoError: null });
 P.applyAgents(2); P.setTwoRule('a2c4n'); P.applyAgents(1);
 same([P.state.agents, P.state.def, P.state.k], [1, 'sigma', 5], 'one agent again after A_2x4n: the rule and the colours of before');
+// two agents again: the rule they ran last comes back with exactly its colours, whatever one agent had (here five, then six, then two)
+P.applyAgents(2);
+same([P.state.agents, P.state.def, P.state.k, hintText()], [2, 'a2c4n', 4, 'A_2x4n needs 4 colours'], 'two agents again after one agent with five colours: A_2x4n and its four colours, none unused');
+for (const [rule, k1] of [['a2c5', 6], ['a2c4', 6], ['a2c4n', 2], ['a2c5', 2]]) {
+  const need = { a2c5: 5, a2c4: 4, a2c4n: 4 }[rule];
+  P.setTwoRule(rule); P.applyAgents(1); P.chooseColours(k1); P.applyAgents(2);
+  same([P.state.def, P.state.k], [rule, need], `${rule} after one agent with ${k1} colours: its own ${need} colours`);
+  P.applyAgents(1);
+  same(P.state.k, k1, `and one agent gets its ${k1} colours back`);
+  P.applyAgents(2);
+}
 // the embedding API (setRule, and the rule/agents URL parameters) takes every two-agent rule, A_2x4n too
 for (const rule of ['a2c5', 'a2c4', 'a2c4n']) {
   Object.assign(P.state, { k: 6, def: 'sigma', agents: 1, back: null, twoRule: 'a2c5', table: new Map(), algoSrc: '', algo: null, algoError: null });
