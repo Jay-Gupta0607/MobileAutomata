@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Treasure Hunt</title>
+<style>
+:root{
+  --paper:#f6f5fa; --surface:#ffffff; --ink:#241f45; --soft:#6a6389; --rule:#d9d5e8; --pen:#4f3a9e; --pen-soft:#ebe6fb;
+  --good:#1f7a55; --good-bg:#e3f3eb; --bad:#b42b2b; --bad-bg:#f9e4e4; --warn:#8a6400; --warn-bg:#f7efd6;
+  --node:#ffffff; --edge:#b9b3d1; --port:#c26a0a; --agent:#e04e67; --root:#2faf9b; --treasure:#e0a21a; --walk:#7c66d6; --seen:#ebe6fb;
+  --mono:ui-monospace,Menlo,Consolas,monospace; --body:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --paper:#141126; --surface:#1c1833; --ink:#ece9f7; --soft:#a9a2c6; --rule:#372f5a; --pen:#b39dff; --pen-soft:#2a2350;
+  --good:#5bcb92; --good-bg:#173226; --bad:#f07070; --bad-bg:#3a1c22; --warn:#e3b341; --warn-bg:#3a3016;
+  --node:#1c1833; --edge:#4a4170; --port:#f0a24a; --treasure:#f4c04e; --walk:#9d87f0; --seen:#2a2350;
+}}
+:root[data-theme="dark"]{
+  --paper:#141126; --surface:#1c1833; --ink:#ece9f7; --soft:#a9a2c6; --rule:#372f5a; --pen:#b39dff; --pen-soft:#2a2350;
+  --good:#5bcb92; --good-bg:#173226; --bad:#f07070; --bad-bg:#3a1c22; --warn:#e3b341; --warn-bg:#3a3016;
+  --node:#1c1833; --edge:#4a4170; --port:#f0a24a; --treasure:#f4c04e; --walk:#9d87f0; --seen:#2a2350;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body);font-size:14px;line-height:1.4;display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 16px;border-bottom:1px solid var(--rule);background:var(--surface)}
+header h1{font-size:17px;margin:0;font-weight:600}
+header a.home{color:var(--soft);text-decoration:none;font-size:12.5px}
+header a.home:hover{color:var(--pen)}
+#wasm-status{color:var(--soft);font-size:12px}
+button,select,input[type=number],input[type=text],textarea{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--rule);border-radius:7px;padding:5px 8px}
+button{cursor:pointer}
+button:hover{background:var(--pen-soft)}
+button.primary{background:var(--pen);border-color:var(--pen);color:#fff}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--pen);outline-offset:2px}
+main{flex:1;display:grid;grid-template-columns:330px minmax(0,1fr);min-height:0}
+@media (max-width:820px){main{grid-template-columns:1fr}#stage{min-height:60vh}}
+aside{border-right:1px solid var(--rule);background:var(--surface);overflow:auto;padding:12px 14px}
+@media (max-width:820px){aside{border-right:0;border-bottom:1px solid var(--rule);order:2}}
+aside h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--soft);margin:16px 0 6px}
+aside h2:first-child{margin-top:0}
+.field[hidden]{display:none}
+.field{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:5px 0}
+.field span{color:var(--soft);font-size:12.5px}
+.field input[type=number],.field select,.field input[type=text]{width:58%}
+.field.block{display:block}
+.field.block > span{display:block;margin-bottom:4px}
+.field.block[hidden]{display:none}
+.field textarea{width:100%;min-height:70px;font-family:var(--mono);font-size:12px;resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
+.note{color:var(--soft);font-size:12.5px;margin:4px 0}
+.mono{font-family:var(--mono);font-size:12.5px}
+.banner{border-radius:8px;padding:7px 10px;margin:8px 0;font-size:13px}
+.banner.warn{background:var(--warn-bg);color:var(--warn)}
+.banner.bad{background:var(--bad-bg);color:var(--bad)}
+.banner.good{background:var(--good-bg);color:var(--good)}
+dl.status{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0;font-size:13px}
+dl.status dt{color:var(--soft)}
+dl.status dd{margin:0;font-family:var(--mono);font-size:12.5px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+dl.status b{color:var(--pen)}
+.phases{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0 0}
+.phases span{font:12px var(--mono);padding:1px 7px;border:1px solid var(--rule);border-radius:999px;color:var(--soft)}
+.phases span.cur{color:var(--ink);border-color:var(--pen)}
+.phases span.hit{color:var(--good);border-color:var(--good)}
+#stage{position:relative;min-height:360px;overflow:hidden;background:var(--paper)}
+#canvas{position:absolute;inset:0;touch-action:none;cursor:grab}
+#canvas.dragging{cursor:grabbing}
+#canvas svg{width:100%;height:100%;display:block}
+#legend{position:absolute;right:12px;top:10px;display:flex;gap:10px;flex-wrap:wrap;font-size:12px;background:var(--surface);border:1px solid var(--rule);border-radius:7px;padding:5px 9px;max-width:calc(100% - 24px)}
+#legend i{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-2px;margin-right:4px;border:2px solid var(--edge);background:var(--node)}
+#viewhint{position:absolute;left:12px;bottom:10px;font-size:12px;color:var(--soft)}
+#bar{position:absolute;left:10px;bottom:10px;display:none;gap:6px;align-items:center;flex-wrap:wrap;background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:5px 7px;max-width:calc(100% - 20px)}
+#bar .mono{color:var(--soft)}
+/* the picture (drawn by the Rust engine) */
+.th-graph .edge{stroke:var(--edge);stroke-width:2.5}
+.th-graph .edge.walk{stroke:var(--walk);stroke-width:4;stroke-opacity:.55}
+.th-graph .edge.last{stroke:var(--agent);stroke-width:4;stroke-opacity:1}
+.th-graph .port{fill:var(--port);font:600 11px var(--mono);text-anchor:middle;dominant-baseline:central;paint-order:stroke;stroke:var(--paper);stroke-width:3px}
+.th-graph .port.used{fill:var(--agent);font-size:13px}
+.th-graph .node{cursor:pointer}
+.th-graph .node circle{fill:var(--node);stroke:var(--edge);stroke-width:2.5}
+.th-graph .node:hover circle{stroke:var(--pen)}
+.th-graph .node text{fill:var(--ink);font:600 12px var(--body);text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.th-graph .node.seen circle{fill:var(--seen)}
+.th-graph .node.start circle{stroke:var(--root);stroke-width:4}
+.th-graph .node.treasure circle{stroke:var(--treasure);stroke-width:4}
+.th-graph .node.agent circle{fill:var(--agent)}
+.th-graph .node.agent text{fill:#fff}
+.th-graph .star{fill:var(--treasure);pointer-events:none}
+.th-graph .tag{fill:var(--ink);font:italic 600 15px var(--body);text-anchor:middle;dominant-baseline:central;pointer-events:none;paint-order:stroke;stroke:var(--paper);stroke-width:3px}
+/* embedded (?embed=1): the side panel goes (unless ?panel=1), a compact bar stays (unless ?controls=0) */
+body.embed header{display:none}
+body.embed main{grid-template-columns:1fr}
+body.embed aside{display:none}
+body.embed.panel main{grid-template-columns:300px minmax(0,1fr)}
+body.embed.panel aside{display:block}
+body.embed #bar{display:flex}
+body.embed.panel #bar,body.embed.nocontrols #bar{display:none}
+body.embed #viewhint{display:none}
+</style>
+</head>
+<body>
+<header>
+  <a class="home" href="../" title="All simulators">← simulators</a>
+  <h1>Treasure Hunt</h1>
+  <span id="wasm-status">loading engine…</span>
+</header>
+<main>
+  <aside>
+    <h2>Graph</h2>
+    <label class="field"><span>Type</span><select id="graph-type"></select></label>
+    <div id="graph-params"></div>
+    <label class="field block" id="edges-field" hidden><span>Edges: <span class="mono">u-v,…</span> (ports in list order), <span class="mono">u.pu-v.pv,…</span> (your ports), optionally after <span class="mono">n start</span></span><textarea id="edges" spellcheck="false" placeholder="8 0 0-1,0-2,1-3,1-4,3-5,4-5,2-6,6-7,7-5">8 0 0-1,0-2,1-3,1-4,3-5,4-5,2-6,6-7,7-5</textarea></label>
+    <div class="row"><button type="button" id="b-build" class="primary">Build graph</button></div>
+    <div id="graph-msg"></div>
+
+    <h2>Start and treasure</h2>
+    <label class="field"><span>Click a vertex to place</span><select id="place"><option value="treasure">the treasure v*</option><option value="start">the start s</option></select></label>
+    <label class="field"><span>Start s</span><input type="number" id="start" min="0" value="0"></label>
+    <label class="field"><span>Treasure v*</span><input type="number" id="treasure" min="0" value="0"></label>
+
+    <h2>Ports</h2>
+    <div class="row"><button type="button" id="b-shuffle">Shuffle</button><button type="button" id="b-unshuffle">Default</button><span class="note" id="port-note"></span></div>
+    <p class="note">Ports are numbered 0 … d − 1 at each vertex, and the two ends of an edge need not agree. The adversary may number them any way, which is what Shuffle tries.</p>
+
+    <h2>Exploration sequences</h2>
+    <label class="field"><span>Sequences</span><select id="sequence"></select></label>
+    <label class="field"><span>Seed</span><input type="number" id="seed" min="1" value="1"></label>
+    <p class="note" id="seq-note"></p>
+
+    <h2>Run</h2>
+    <div class="row">
+      <button type="button" id="b-step" class="primary">Step</button>
+      <button type="button" id="b-play">▶ Play</button>
+      <button type="button" id="b-phase" title="Run to the end of this phase">Phase ⇥</button>
+      <button type="button" id="b-run" title="Run until the agent stands on the treasure">Run to treasure</button>
+      <button type="button" id="b-reset">⟲ Reset</button>
+    </div>
+    <label class="field"><span>Speed</span><input type="range" id="speed" min="1" max="10" value="4"></label>
+
+    <h2>Live status</h2>
+    <dl class="status">
+      <dt>Phase</dt><dd id="s-phase">–</dd>
+      <dt>Sequence</dt><dd id="s-seq">–</dd>
+      <dt>Last move</dt><dd id="s-move">–</dd>
+      <dt>Moves</dt><dd id="s-moves">–</dd>
+      <dt>Distance d</dt><dd id="s-d">–</dd>
+      <dt title="edges with an endpoint at distance less than d from s">e(d)</dt><dd id="s-ed">–</dd>
+      <dt>Graph</dt><dd id="s-nm">–</dd>
+    </dl>
+    <div class="phases" id="phases" aria-label="moves in each phase"></div>
+    <div id="result"></div>
+    <p class="note">In the phases <span class="mono">N = 1, 2, 4, 8, …</span> the agent follows the exploration sequence for size <span class="mono">N</span> from where it stands: entering a vertex by port <span class="mono">p</span>, with term <span class="mono">x</span> it leaves by port <span class="mono">(p + x) mod d</span>, and it stops on the treasure (Ta-Shma and Zwick). At the start it acts as if it had entered by port 0. Once <span class="mono">N ≥ n</span> a universal exploration sequence visits every vertex; real ones are far too long to run, so the random sequences here stand in for them without that guarantee. The engine (graphs, sequences, run, layout and picture) is Rust compiled to WebAssembly.</p>
+  </aside>
+  <div id="stage">
+    <div id="canvas" aria-label="graph"></div>
+    <div id="legend"><span><i style="background:var(--agent);border-color:var(--agent)"></i>agent</span><span><i style="border-color:var(--root)"></i>start s</span><span><i style="border-color:var(--treasure)"></i>treasure v*</span><span><i style="background:var(--seen)"></i>this phase</span></div>
+    <div id="bar">
+      <button type="button" id="e-step" class="primary">Step</button>
+      <button type="button" id="e-play">▶ Play</button>
+      <button type="button" id="e-phase" title="Run to the end of this phase">⇥</button>
+      <button type="button" id="e-reset">⟲</button>
+      <span class="mono" id="e-status"></span>
+    </div>
+    <div id="viewhint">click a vertex to move the treasure · scroll to zoom · drag to pan · double-click to fit</div>
+  </div>
+</main>
+
+<script>
+const WASM_B64 = null; /* the build inlines the engine here for the standalone page */
+(async function () {
+'use strict';
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const URLP = new URLSearchParams(location.search);
+const IN_FRAME = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+const EMBED = URLP.has('embed') ? URLP.get('embed') !== '0' : IN_FRAME;
+const FRAME_ORIGIN = URLP.get('origin') || '*';
+if (EMBED) document.body.classList.add('embed');
+if (URLP.get('panel') === '1') document.body.classList.add('panel');
+if (URLP.get('controls') === '0') document.body.classList.add('nocontrols');
+if (URLP.get('theme') === 'dark' || URLP.get('theme') === 'light') document.documentElement.dataset.theme = URLP.get('theme');
+
+// ------------------------------------------------------------ engine (wasm)
+async function wasmBytes() {
+  if (WASM_B64) { const bin = atob(WASM_B64); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out.buffer; }
+  const res = await fetch('treasure.wasm'); if (!res.ok) throw new Error('treasure.wasm not found next to this page'); return await res.arrayBuffer();
+}
+let call = null;
+try {
+  const bytes = await wasmBytes();
+  const { instance } = await WebAssembly.instantiate(bytes, {});
+  const ex = instance.exports, enc = new TextEncoder(), dec = new TextDecoder();
+  call = (text) => {
+    const b = enc.encode(text), p = ex.alloc(b.length);
+    new Uint8Array(ex.memory.buffer, p, b.length).set(b);
+    const o = ex.run(p, b.length), n = new DataView(ex.memory.buffer).getUint32(o, true);
+    const s = dec.decode(new Uint8Array(ex.memory.buffer, o + 4, n));
+    ex.free_result(o); ex.dealloc(p, b.length);
+    return JSON.parse(s);
+  };
+  $('#wasm-status').textContent = `engine ready (${(bytes.byteLength / 1024).toFixed(0)} KB of WebAssembly)`;
+} catch (e) { $('#wasm-status').textContent = 'engine failed to load: ' + e.message; return; }
+
+// A request in the engine's line protocol from an object: params become graph.<key>, arrays repeat the key.
+function request(cmd, o = {}) {
+  let s = `cmd ${cmd}\n`;
+  const put = (k, v) => { if (v === undefined || v === null || v === '') return; if (Array.isArray(v)) v.forEach((x) => put(k, x)); else s += `${k} ${String(v).replace(/[\r\n]+/g, ' ')}\n`; };
+  for (const [k, v] of Object.entries(o)) {
+    if (v && typeof v === 'object' && !Array.isArray(v)) for (const [kk, vv] of Object.entries(v)) put(`${k === 'params' ? 'graph' : k}.${kk}`, vv);
+    else put(k, v);
+  }
+  return s;
+}
+const must = (r) => { if (r.status !== 'ok') throw new Error(r.message); return r; };
+
+// ------------------------------------------------------------ forms from the engine's catalog
+const CAT = call('cmd catalog');
+function fill(sel, items, value) { sel.innerHTML = items.map((i) => `<option value="${esc(i.key)}">${esc(i.label)}</option>`).join(''); if (value) sel.value = value; }
+function paramInputs(box, defs) {
+  box.innerHTML = defs.map((p) => `<label class="field"><span>${esc(p.label)}</span><input type="number" data-key="${esc(p.key)}" id="g-${esc(p.key)}" value="${p.default}" min="${p.min}" max="${p.max}"></label>`).join('');
+}
+function readParams(box) { const o = {}; box.querySelectorAll('[data-key]').forEach((el) => { if (el.value !== '') o[el.dataset.key] = Math.round(+el.value); }); return o; }
+const graphDef = () => CAT.graphs.find((g) => g.key === $('#graph-type').value);
+function onGraphType() { paramInputs($('#graph-params'), graphDef().params); $('#edges-field').hidden = $('#graph-type').value !== 'custom'; }
+fill($('#graph-type'), CAT.graphs, 'example'); onGraphType();
+fill($('#sequence'), CAT.sequences, 'example');
+$('#graph-type').addEventListener('change', onGraphType);
+
+// ------------------------------------------------------------ the run
+let snap = null, graph = null, view = null;
+const nameOf = (v) => (graph && graph.names ? graph.names[v] : String(v));
+function apply(r, { fit = false } = {}) {
+  must(r);
+  $('#graph-msg').innerHTML = '';   // whatever worked clears the last error
+  if (r.graph) { graph = r.graph; if (fit) view = null; }
+  snap = r; render(); frameUpdate();
+  return r;
+}
+function seqText(st) {
+  const w = st.window, terms = w.terms.map((x, j) => (w.from + j === st.term && st.next !== null ? `<b>${x}</b>` : x));
+  return `(${w.from > 0 ? '…, ' : ''}${terms.join(', ')}${w.from + w.terms.length < st.length ? ', …' : ''})`;
+}
+function render() {
+  const st = snap.state, l = snap.last;
+  if (snap.svg !== undefined) {
+    $('#canvas').innerHTML = snap.svg;
+    const svg = $('#canvas svg');
+    if (view) svg.setAttribute('viewBox', view.join(' '));
+  }
+  const fmt = (k) => Number(k).toLocaleString('en-US');
+  $('#s-phase').innerHTML = st.found ? `N = ${st.foundPhase}: on the treasure` : `N = ${st.N}, term ${fmt(st.term + 1)} of ${fmt(st.length)}${st.illustrative ? ' (illustrative)' : ''}`;
+  $('#s-seq').innerHTML = seqText(st);
+  $('#s-move').textContent = l ? `at ${nameOf(l.from)}, entered by ${l.p}, x = ${l.x}: leaves by (${l.p} + ${l.x}) mod ${l.degree} = ${l.exit}, into ${nameOf(l.to)} by ${l.arrive}` : 'none yet (the start counts as port 0)';
+  $('#s-moves').textContent = fmt(st.moves);
+  $('#s-d').textContent = st.d; $('#s-ed').textContent = st.ed; $('#s-nm').textContent = `n = ${st.n}, m = ${st.m}`;
+  $('#phases').innerHTML = st.phases.map((p, j) => { const last = j === st.phases.length - 1; return `<span class="${last ? (st.found ? 'hit' : 'cur') : ''}" title="phase N = ${p.N}: ${p.moves} of ${p.length} moves">N=${p.N}: ${fmt(p.moves)}${last && !st.found && !st.stopped ? '/' + fmt(p.length) : ''}</span>`; }).join('');
+  let res = '';
+  if (st.found) {
+    const G = st.guaranteedPhase;
+    res = st.moves === 0 ? 'The treasure is at the start: found with 0 moves.' : `Found the treasure in phase N = ${st.foundPhase} after <b>${fmt(st.moves)}</b> move${st.moves === 1 ? '' : 's'}. The algorithm does not use the distance d = ${st.d}: a universal exploration sequence is sure to reach the treasure only from the phase N = ${G}, the first with N ≥ n = ${st.n}.`;
+    if (st.moves > 0 && st.foundPhase > G) res += st.sequence === 'example' && G <= 8 ? ` Phase N = ${G} did not reach it: the simple example's sequences are short illustrations, not universal exploration sequences.` : ` Phase N = ${G} did not reach it: a random sequence is not guaranteed to be universal.`;
+    res = `<div class="banner good">${res}</div>`;
+  } else if (st.stopped) res = `<div class="banner bad">Stopped after ${fmt(st.moves)} moves without finding the treasure.</div>`;
+  $('#result').innerHTML = res;
+  $('#e-status').textContent = st.found ? `found in phase N = ${st.foundPhase} after ${fmt(st.moves)} moves` : `phase N = ${st.N} · ${fmt(st.moves)} moves · d = ${st.d}, n = ${st.n}`;
+  for (const id of ['#b-step', '#b-play', '#b-phase', '#b-run', '#e-step', '#e-play', '#e-phase']) $(id).disabled = st.found || st.stopped;
+  if (st.found || st.stopped) stopPlay();
+  $('#start').value = st.start; $('#treasure').value = st.treasure;
+  $('#start').max = $('#treasure').max = st.n - 1;
+  $('#sequence').value = st.sequence; $('#seed').value = st.seed;
+  $('#port-note').textContent = graph.portseed ? `shuffled (#${graph.portseed})` : (graph.kind === 'custom' ? 'as in the list' : 'default');
+  $('#b-unshuffle').disabled = !graph.portseed;
+  $('#seq-note').textContent = st.sequence === 'example' ? "The simple example's sequences are short illustrations, not universal exploration sequences; from N = 16 on the run continues with random sequences of length N³." : 'Each term is drawn from 0 … N − 1 (seeded); a random sequence of this length stands in for a universal exploration sequence and is not guaranteed to visit every vertex.';
+}
+
+// the seed field as a whole number (the engine takes one out of range to the nearest end), or nothing when empty
+const seedField = () => ($('#seed').value === '' ? undefined : Math.round(+$('#seed').value));
+function buildFromForm() {
+  const o = { graph: $('#graph-type').value, params: readParams($('#graph-params')), sequence: $('#sequence').value, seed: seedField() };
+  if (o.graph === 'custom') o.edges = $('#edges').value;
+  return o;
+}
+function build(o) {
+  stopPlay();
+  const r = apply(call(request('build', o)), { fit: true });
+  // the form shows what was built (an API or URL call may have chosen it)
+  $('#graph-type').value = r.graph.kind; onGraphType();
+  // with the values the engine used: a missing one is the default, one out of range its nearest end
+  const def = CAT.graphs.find((g) => g.key === r.graph.kind), given = o.params || {};
+  for (const p of def ? def.params : []) {
+    const el = $(`#g-${p.key}`), v = given[p.key];
+    if (el) el.value = v === undefined || v === '' || !Number.isFinite(+v) ? p.default : Math.min(p.max, Math.max(p.min, Math.round(+v)));
+  }
+  if (o.edges) $('#edges').value = o.edges;
+  $('#graph-msg').innerHTML = '';
+  return r;
+}
+const step = (count = 1) => apply(call(request('step', { count })));
+const reset = () => { stopPlay(); return apply(call('cmd reset')); };
+const place = (o) => { stopPlay(); return apply(call(request('place', o))); };
+
+// play: a timer; each tick does the moves that are due, so a slow tick catches up
+const RATES = [0.7, 1, 2, 4, 8, 16, 40, 100, 400, 2000];   // moves per second for speed 1..10
+let timer = null, tickAt = 0;
+const playMs = () => 1000 / RATES[Math.max(1, Math.min(10, +$('#speed').value)) - 1];
+function startPlay() {
+  if (timer || !snap || snap.state.found || snap.state.stopped) return;
+  tickAt = performance.now() - playMs();
+  timer = setInterval(() => {
+    const now = performance.now(), due = Math.min(20000, Math.floor((now - tickAt) / playMs()));
+    if (due < 1) return; tickAt += due * playMs();
+    try { step(due); } catch (err) { stopPlay(); }
+  }, Math.max(16, playMs() / 2));
+  for (const id of ['#b-play', '#e-play']) $(id).textContent = '❚❚ Pause';
+  frameUpdate();
+}
+function stopPlay() {
+  if (timer) { clearInterval(timer); timer = null; frameUpdate(); }
+  for (const id of ['#b-play', '#e-play']) $(id).textContent = '▶ Play';
+}
+const togglePlay = () => (timer ? stopPlay() : startPlay());
+$('#speed').addEventListener('input', () => { if (timer) { stopPlay(); startPlay(); } });
+
+// an error shows under the graph form until the next action that works; the start, treasure and seed
+// fields go back to the values in use
+const tryIt = (fn) => {
+  try { fn(); $('#graph-msg').innerHTML = ''; }
+  catch (err) {
+    const m = String(err.message); $('#graph-msg').innerHTML = `<div class="banner bad">${esc(m.charAt(0).toUpperCase() + m.slice(1))}.</div>`;
+    if (snap) render();
+  }
+};
+$('#b-build').addEventListener('click', () => tryIt(() => build(buildFromForm())));
+$('#b-shuffle').addEventListener('click', () => { stopPlay(); apply(call(request('ports', { portseed: 1 + Math.floor(Math.random() * 999999) }))); });
+$('#b-unshuffle').addEventListener('click', () => { stopPlay(); apply(call(request('ports', { portseed: 0 }))); });
+$('#sequence').addEventListener('change', () => { stopPlay(); apply(call(request('sequence', { sequence: $('#sequence').value }))); });
+$('#seed').addEventListener('change', () => tryIt(() => { stopPlay(); apply(call(request('sequence', { seed: seedField() }))); }));
+$('#start').addEventListener('change', () => tryIt(() => place({ start: $('#start').value })));
+$('#treasure').addEventListener('change', () => tryIt(() => place({ treasure: $('#treasure').value })));
+for (const id of ['#b-step', '#e-step']) $(id).addEventListener('click', () => { stopPlay(); step(1); });
+for (const id of ['#b-play', '#e-play']) $(id).addEventListener('click', togglePlay);
+for (const id of ['#b-phase', '#e-phase']) $(id).addEventListener('click', () => { stopPlay(); apply(call('cmd phase')); });
+for (const id of ['#b-reset', '#e-reset']) $(id).addEventListener('click', reset);
+$('#b-run').addEventListener('click', () => { stopPlay(); apply(call('cmd run')); });
+document.addEventListener('keydown', (e) => {
+  if (['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(e.target.tagName)) return;
+  if (e.key === 'ArrowRight') { stopPlay(); step(1); } else if (e.key === ' ') { e.preventDefault(); togglePlay(); } else if (e.key === 'r') reset();
+});
+
+// ------------------------------------------------------------ zoom, pan, and clicking a vertex
+const canvas = $('#canvas');
+const curView = () => { const svg = canvas.querySelector('svg'); return svg ? svg.getAttribute('viewBox').split(/\s+/).map(Number) : null; };
+function setView(v) { view = v; const svg = canvas.querySelector('svg'); if (svg) svg.setAttribute('viewBox', v.join(' ')); }
+canvas.addEventListener('wheel', (e) => {
+  const v = curView(); if (!v) return; e.preventDefault();
+  const r = canvas.getBoundingClientRect(), s = Math.min(r.width / v[2], r.height / v[3]);
+  const ox = v[0] + (e.clientX - r.left - (r.width - v[2] * s) / 2) / s, oy = v[1] + (e.clientY - r.top - (r.height - v[3] * s) / 2) / s;
+  const f = Math.exp(e.deltaY * 0.0015);
+  setView([ox - (ox - v[0]) * f, oy - (oy - v[1]) * f, v[2] * f, v[3] * f]);
+}, { passive: false });
+let drag = null;
+canvas.addEventListener('pointerdown', (e) => {
+  const v = curView(); if (!v) return;
+  const node = e.target.closest && e.target.closest('.node');
+  drag = { x: e.clientX, y: e.clientY, v, node: node ? node.dataset.id : null, moved: false };
+  canvas.setPointerCapture(e.pointerId); canvas.classList.add('dragging');
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) drag.moved = true;
+  if (!drag.moved) return;
+  const r = canvas.getBoundingClientRect(), s = Math.min(r.width / drag.v[2], r.height / drag.v[3]);
+  setView([drag.v[0] - (e.clientX - drag.x) / s, drag.v[1] - (e.clientY - drag.y) / s, drag.v[2], drag.v[3]]);
+});
+canvas.addEventListener('pointerup', () => {
+  // a click (no drag) on a vertex places the treasure or the start
+  if (drag && !drag.moved && drag.node !== null) tryIt(() => place({ [$('#place').value]: drag.node }));
+  drag = null; canvas.classList.remove('dragging');
+});
+canvas.addEventListener('dblclick', () => { view = null; apply(call('cmd state')); });
+
+// ------------------------------------------------------------ frame API
+// A host page talks to this page in an iframe with window.postMessage (docs/embed.js wraps it):
+//   host → frame  { type: 'ma:call', id, method, params }
+//   frame → host  { type: 'ma:result', id, ok, result | error }
+//                 { type: 'ma:event', system: 'treasure', event: 'ready' | 'update', data }
+function framePost(msg) { if (IN_FRAME) window.parent.postMessage(msg, FRAME_ORIGIN); }
+const lean = (r) => { const { svg, ...rest } = r; return rest; };
+function frameState() { return snap ? { system: 'treasure', playing: !!timer, ...lean(snap), graph } : null; }
+let queued = false;
+function frameUpdate() { if (!IN_FRAME || queued || !snap) return; queued = true; Promise.resolve().then(() => { queued = false; framePost({ type: 'ma:event', system: 'treasure', event: 'update', data: { playing: !!timer, state: snap.state, last: snap.last } }); }); }
+const METHODS = {
+  catalog: () => CAT,
+  state: () => frameState(),
+  build: (p) => lean(build(p)),
+  step: ({ count = 1 } = {}) => { stopPlay(); return lean(step(count)); },
+  phase: () => { stopPlay(); return lean(apply(call('cmd phase'))); },
+  run: ({ max } = {}) => { stopPlay(); return lean(apply(call(request('run', { max })))); },
+  reset: () => lean(reset()),
+  place: ({ start, treasure } = {}) => lean(place({ start, treasure })),
+  sequence: ({ sequence, seed } = {}) => { stopPlay(); return lean(apply(call(request('sequence', { sequence, seed })))); },
+  ports: ({ portseed = 0 } = {}) => { stopPlay(); return lean(apply(call(request('ports', { portseed })))); },
+  play: ({ speed } = {}) => { if (speed !== undefined) $('#speed').value = String(Math.max(1, Math.min(10, +speed))); startPlay(); return frameState(); },
+  pause: () => { stopPlay(); return frameState(); },
+  // the engine itself, in its line protocol (see treasure/README.md); the page shows whatever run the request leaves
+  engine: ({ request: text } = {}) => {
+    if (typeof text !== 'string' || !text.trim()) throw new Error("engine needs a request in the engine's line protocol, e.g. { request: 'cmd state' }");
+    const r = call(text);
+    if (r.status === 'ok' && /^cmd\s+(build|step|phase|run|reset|place|sequence|ports)\s*$/m.test(text)) apply(call('cmd state'), { fit: /^cmd\s+build/m.test(text) });
+    return r;
+  },
+};
+window.addEventListener('message', (e) => {
+  const m = e.data;
+  if (!m || m.type !== 'ma:call' || e.source !== window.parent) return;
+  if (FRAME_ORIGIN !== '*' && e.origin !== FRAME_ORIGIN) return;
+  const fn = Object.prototype.hasOwnProperty.call(METHODS, m.method) ? METHODS[m.method] : null;
+  if (!fn) { framePost({ type: 'ma:result', id: m.id, ok: false, error: `unknown method ${m.method} (${Object.keys(METHODS).join(', ')})` }); return; }
+  try { framePost({ type: 'ma:result', id: m.id, ok: true, result: fn(m.params || {}) }); } catch (err) { framePost({ type: 'ma:result', id: m.id, ok: false, error: err.message }); }
+});
+
+// ------------------------------------------------------------ start
+// URL parameters (all optional): graph, graph.<param>, edges, start, treasure, sequence, seed, portseed,
+// embed=1, panel=1, controls=0, autoplay=1, speed=1..10, theme=light|dark, origin
+const first = { graph: 'example', params: {}, sequence: 'example' };
+for (const [k, v] of URLP) {
+  if (k.startsWith('graph.')) first.params[k.slice(6)] = v;
+  else if (['graph', 'edges', 'start', 'treasure', 'sequence', 'seed', 'portseed'].includes(k)) first[k] = v;
+}
+try { build(first); } catch (err) { build({ graph: 'example' }); $('#graph-msg').innerHTML = `<div class="banner bad">URL: ${esc(err.message)}</div>`; }
+if (URLP.get('speed')) $('#speed').value = URLP.get('speed');
+if (URLP.get('autoplay') === '1') startPlay();
+framePost({ type: 'ma:event', system: 'treasure', event: 'ready', data: { methods: Object.keys(METHODS), state: frameState() } });
+})();
+</script>
+</body>
+</html>

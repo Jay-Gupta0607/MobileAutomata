@@ -1,8 +1,9 @@
 # One workspace for the WebAssembly engines of the site (see README.md):
 #   workbench/game-wasm   the colour-exploration workbench (one or two agents, k colours, the exact game)
 #   dma/dma-wasm          the DMA simulator (port-labelled graphs, pebbles, a transition table)
+#   treasure/treasure-wasm  treasure hunt (port-labelled graphs, exploration sequences of doubling size)
 [workspace]
-members = ["workbench/game-wasm", "dma/dma-wasm"]
+members = ["workbench/game-wasm", "dma/dma-wasm", "treasure/treasure-wasm"]
 resolver = "2"
 
 [profile.release]

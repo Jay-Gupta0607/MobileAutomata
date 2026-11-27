@@ -9,3 +9,7 @@ version = "0.1.0"
 [[package]]
 name = "game-wasm"
 version = "0.1.0"
+
+[[package]]
+name = "treasure-wasm"
+version = "0.1.0"

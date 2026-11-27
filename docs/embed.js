@@ -20,6 +20,7 @@
   var SYSTEMS = {
     workbench: { path: 'workbench/', title: 'Colour Exploration Workbench' },
     dma: { path: 'dma/', title: 'DMA Graph Exploration' },
+    treasure: { path: 'treasure/', title: 'Treasure Hunt' },
   };
   var script = document.currentScript;
   var BASE = script && script.src ? new URL('.', script.src).href : new URL('.', location.href).href;

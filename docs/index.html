@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mobile Automata Simulators</title>
-<meta name="description" content="Simulators for mobile automata exploring graphs: the colour-exploration workbench and the DMA pebble simulator, in Rust compiled to WebAssembly, embeddable in any page.">
+<meta name="description" content="Simulators for mobile automata exploring graphs: the colour-exploration workbench, the DMA pebble simulator and a treasure hunt, in Rust compiled to WebAssembly, embeddable in any page.">
 <style>
 :root{
   --paper:#f6f5fa; --surface:#ffffff; --ink:#241f45; --soft:#6a6389; --rule:#d9d5e8; --pen:#4f3a9e; --pen-soft:#ebe6fb;
@@ -22,7 +22,7 @@ header{padding:40px 0 18px}
 h1{font-size:30px;line-height:1.15;margin:0 0 8px;letter-spacing:-.01em;text-wrap:balance}
 .lede{color:var(--soft);max-width:62ch;margin:0}
 h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--soft);margin:40px 0 12px}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(max(300px,calc((100% - 16px) / 2)),1fr));gap:16px}  /* at most two cards per row */
 .card{background:var(--surface);border:1px solid var(--rule);border-radius:12px;padding:18px 18px 16px;display:flex;flex-direction:column}
 .card h3{margin:0 0 6px;font-size:18px}
 .card p{margin:0 0 10px;color:var(--ink)}
@@ -54,7 +54,7 @@ footer a{color:var(--pen)}
 <div class="wrap">
 <header>
   <h1>Mobile automata exploring graphs</h1>
-  <p class="lede">Two simulators for agents that explore graphs with no memory beyond what they write on the vertices. Every rule, step and search runs in Rust compiled to WebAssembly. The pages need no server and no libraries, and each one can be embedded in another page and controlled from it.</p>
+  <p class="lede">Three simulators for agents that explore graphs. In two of them the agents keep no memory beyond what they write on the vertices; in the third, a treasure hunt, the agent follows exploration sequences. Every rule, step and search runs in Rust compiled to WebAssembly. The pages need no server and no libraries, and each one can be embedded in another page and controlled from it.</p>
 </header>
 
 <h2>Systems</h2>
@@ -67,7 +67,7 @@ footer a{color:var(--pen)}
       <li>An exact game that searches every adversarial execution</li>
       <li>The algorithms of the papers: A_TC3, A_C4, A_US5, A_Gen6, A_2x5, A_2x4, A_2x4n</li>
     </ul>
-    <div class="actions"><a class="btn primary" href="workbench/">Open the workbench</a><button type="button" data-try="workbench">Try it embedded ↓</button></div>
+    <div class="actions"><a class="btn primary" href="workbench/">Open the Workbench</a><button type="button" data-try="workbench">Try it embedded ↓</button></div>
   </article>
   <article class="card">
     <h3>DMA Graph Exploration</h3>
@@ -79,13 +79,23 @@ footer a{color:var(--pen)}
     </ul>
     <div class="actions"><a class="btn primary" href="dma/">Open the DMA simulator</a><button type="button" data-try="dma">Try it embedded ↓</button></div>
   </article>
+  <article class="card">
+    <h3>Treasure Hunt</h3>
+    <p>One deterministic agent starts at a vertex <i>s</i> of a port-labelled graph it does not know and must reach a treasure at an unknown vertex <i>v*</i>. It follows exploration sequences of doubling size: in phase <i>N</i>, entering a vertex by port <i>p</i> with term <i>x</i>, it leaves by port <code>(p + x) mod d</code>.</p>
+    <ul>
+      <li>The simple example of the Mobility Matters atlas, paths, rings, grids, random trees and graphs, or your own edge list</li>
+      <li>The example's short sequences, or seeded random ones of length N² or N³, with shuffled ports if you like</li>
+      <li>Click a vertex to move the treasure, and compare the moves with the distance d, e(d) and n</li>
+    </ul>
+    <div class="actions"><a class="btn primary" href="treasure/">Open the Treasure Hunt simulator</a><button type="button" data-try="treasure">Try it embedded ↓</button></div>
+  </article>
 </div>
 
 <h2 id="playground">Embedded, and driven from this page</h2>
 <div class="play">
   <div id="frame"></div>
   <div class="console">
-    <div class="row"><label for="sys" style="color:var(--soft);font-size:13px">system</label><select id="sys"><option value="dma">DMA</option><option value="workbench">Workbench</option></select></div>
+    <div class="row"><label for="sys" style="color:var(--soft);font-size:13px">system</label><select id="sys"><option value="dma">DMA</option><option value="workbench">Workbench</option><option value="treasure">Treasure Hunt</option></select></div>
     <div class="row" id="buttons"></div>
     <pre id="log" aria-live="polite"></pre>
   </div>
@@ -99,11 +109,11 @@ footer a{color:var(--pen)}
 <div class="tablewrap"><table>
   <thead><tr><th>system</th><th>method</th><th>params</th><th>does</th></tr></thead>
   <tbody>
-    <tr><td>both</td><td><code>state</code></td><td></td><td>the current configuration and run</td></tr>
-    <tr><td>both</td><td><code>engine</code></td><td><code>{request}</code></td><td>sends a raw request, in the line protocol of the Rust engine, and returns its JSON answer</td></tr>
-    <tr><td>both</td><td><code>step</code></td><td><code>{count}</code></td><td>steps (the workbench's automatic adversary chooses; <code>{choice}</code> lets you choose instead)</td></tr>
-    <tr><td>both</td><td><code>play</code> / <code>pause</code></td><td><code>{speed}</code> 1–10</td><td>starts and stops the animation</td></tr>
-    <tr><td>both</td><td><code>reset</code></td><td>DMA: <code>{budget, termination}</code></td><td>back to the start</td></tr>
+    <tr><td>all</td><td><code>state</code></td><td></td><td>the current configuration and run</td></tr>
+    <tr><td>all</td><td><code>engine</code></td><td><code>{request}</code></td><td>sends a raw request, in the line protocol of the Rust engine, and returns its JSON answer</td></tr>
+    <tr><td>all</td><td><code>step</code></td><td><code>{count}</code></td><td>steps (the workbench's automatic adversary chooses; <code>{choice}</code> lets you choose instead)</td></tr>
+    <tr><td>all</td><td><code>play</code> / <code>pause</code></td><td><code>{speed}</code> 1–10</td><td>starts and stops the animation</td></tr>
+    <tr><td>all</td><td><code>reset</code></td><td>DMA: <code>{budget, termination}</code></td><td>back to the start</td></tr>
     <tr><td>DMA</td><td><code>catalog</code></td><td></td><td>graph families, strategies and terminations, with their parameters</td></tr>
     <tr><td>DMA</td><td><code>build</code></td><td><code>{graph, params, edges, start, strategy, strategyParams, budget, termination, set}</code></td><td>a new graph and run</td></tr>
     <tr><td>DMA</td><td><code>run</code></td><td><code>{max}</code></td><td>steps until the run halts</td></tr>
@@ -114,9 +124,14 @@ footer a{color:var(--pen)}
     <tr><td>Workbench</td><td><code>setRule</code></td><td><code>{rule, k, table, agents}</code></td><td>sets the rule (e.g. <code>agen6</code>), the colours, table rows (<code>row paint&gt;target;…</code>) and the number of agents</td></tr>
     <tr><td>Workbench</td><td><code>analyse</code></td><td><code>{kind: 'exact'|'walks', cap, walks}</code></td><td>searches all executions and returns the verdict</td></tr>
     <tr><td>Workbench</td><td><code>tab</code></td><td><code>{name}</code></td><td>shows the play, rules or analysis panel</td></tr>
+    <tr><td>Treasure</td><td><code>catalog</code></td><td></td><td>graph families and sequences, with their parameters</td></tr>
+    <tr><td>Treasure</td><td><code>build</code></td><td><code>{graph, params, edges, start, treasure, sequence, seed, portseed}</code></td><td>a new graph and run</td></tr>
+    <tr><td>Treasure</td><td><code>place</code></td><td><code>{start, treasure}</code></td><td>moves the start or the treasure; the run restarts</td></tr>
+    <tr><td>Treasure</td><td><code>sequence</code> / <code>ports</code></td><td><code>{sequence, seed}</code> / <code>{portseed}</code></td><td>other exploration sequences, or shuffled ports (0: the default ones); the run restarts</td></tr>
+    <tr><td>Treasure</td><td><code>phase</code> / <code>run</code></td><td>— / <code>{max}</code></td><td>moves to the end of the phase, or until the treasure</td></tr>
   </tbody>
 </table></div>
-<p>Common URL parameters: <code>embed=1</code>, <code>autoplay=1</code>, <code>speed</code>, and <code>origin</code> (embed.js sets it to your page's origin, so that messages go only there). DMA: <code>graph</code>, <code>graph.&lt;param&gt;</code>, <code>edges</code>, <code>start</code>, <code>strategy</code>, <code>strategy.&lt;param&gt;</code>, <code>budget</code> (a number or <code>inf</code>), <code>termination</code>, <code>set</code> (repeatable), <code>panel=1</code>, <code>controls=0</code> and <code>theme</code>. Workbench: <code>preset</code>, <code>graph</code>, <code>k</code>, <code>rule</code>, <code>agents</code>, <code>table</code>, <code>tab</code>, <code>panel=0</code> and <code>tools=0</code>.</p>
+<p>Common URL parameters: <code>embed=1</code>, <code>autoplay=1</code>, <code>speed</code>, and <code>origin</code> (embed.js sets it to your page's origin, so that messages go only there). DMA: <code>graph</code>, <code>graph.&lt;param&gt;</code>, <code>edges</code>, <code>start</code>, <code>strategy</code>, <code>strategy.&lt;param&gt;</code>, <code>budget</code> (a number or <code>inf</code>), <code>termination</code>, <code>set</code> (repeatable), <code>panel=1</code>, <code>controls=0</code> and <code>theme</code>. Workbench: <code>preset</code>, <code>graph</code>, <code>k</code>, <code>rule</code>, <code>agents</code>, <code>table</code>, <code>tab</code>, <code>panel=0</code> and <code>tools=0</code>. Treasure: <code>graph</code>, <code>graph.&lt;param&gt;</code>, <code>edges</code>, <code>start</code>, <code>treasure</code>, <code>sequence</code>, <code>seed</code>, <code>portseed</code>, <code>panel=1</code>, <code>controls=0</code> and <code>theme</code>.</p>
 
 <footer>Source, build and tests: <a href="https://github.com/drdebmath/MobileAutomata">github.com/drdebmath/MobileAutomata</a>.</footer>
 </div>
@@ -149,6 +164,32 @@ footer a{color:var(--pen)}
     await sim.call('step', { count: 3 });
     const r = await sim.call('run', { max: 1000 });
     console.log(r.state.halt);
+  });
+<\/script>`,
+    },
+    treasure: {
+      params: { graph: 'example' },
+      buttons: [
+        ['step ×1', (s) => s.call('step', { count: 1 })],
+        ['play', (s) => s.call('play', { speed: 4 })],
+        ['pause', (s) => s.call('pause')],
+        ['to the end of the phase', (s) => s.call('phase')],
+        ['treasure at d', (s) => s.call('place', { treasure: 'd' })],
+        ['build: random graph, 16 vertices', (s) => s.call('build', { graph: 'random', params: { n: 16, seed: 3 }, sequence: 'n3' })],
+        ['run to the treasure', (s) => s.call('run')],
+        ['reset', (s) => s.call('reset')],
+      ],
+      snippet: `<script src="${new URL('embed.js', location.href).href}"><\/script>
+<div id="th" style="height:520px"></div>
+<script>
+  const th = MobileAutomata.embed('#th', {
+    system: 'treasure',
+    params: { graph: 'example' },
+  });
+  th.ready.then(async () => {
+    await th.call('place', { treasure: 'd' });
+    const r = await th.call('run');
+    console.log(r.state.moves, r.state.foundPhase);   // moves, and the phase N that found it
   });
 <\/script>`,
     },

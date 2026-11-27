@@ -9,6 +9,7 @@ with no libraries, and each system can be embedded in another page and controlle
 | **Index** | [`docs/index.html`](docs/index.html) (from [`site/`](site/)) | — | the systems, a live embedding demo and the API reference |
 | **Colour Exploration Workbench** | [`docs/workbench/`](docs/workbench/) | [`workbench/game-wasm`](workbench/game-wasm) | one deterministic agent with `k` colours, or two agents with one of three built-in rules; rows `own.bag`, actions `paint>target`, an adversary choosing among same-coloured neighbours; draw a graph, write a rule, play the adversary, or search **every** adversarial execution with the exact game. See [`workbench/README.md`](workbench/README.md). |
 | **DMA Graph Exploration** | [`docs/dma/`](docs/dma/) | [`dma/dma-wasm`](dma/dma-wasm) | a deterministic memoryless automaton with pebbles on a port-labelled graph: the paper's graph families, basic and priority walks σ(δ,p,q), an editable Φ, pebble budgets and termination conditions. See [`dma/README.md`](dma/README.md). |
+| **Treasure Hunt** | [`docs/treasure/`](docs/treasure/) | [`treasure/treasure-wasm`](treasure/treasure-wasm) | one agent looks for a treasure at an unknown vertex of a port-labelled graph by exploration sequences of doubling size (Ta-Shma and Zwick): the simple example of the Mobility Matters atlas, graph families or your own edge list, the example's sequences or seeded random ones, shuffled ports. See [`treasure/README.md`](treasure/README.md). |
 
 The workbench's second mode, **two agents** (the *agents* box), runs one of three built-in rules for two agents that see
 each other: A_2x5, five colours, the agents take turns (the five colours that one agent manages only on restricted
@@ -26,21 +27,21 @@ each), with no differences.  The one exception is a graph where the old page cra
 
 ## Quick start
 
-**Just use it.**  Open [`docs/index.html`](docs/index.html), [`docs/workbench/index.html`](docs/workbench/index.html)
-or [`docs/dma/index.html`](docs/dma/index.html) in a browser.  Each simulator page is a single file with its engine
+**Just use it.**  Open [`docs/index.html`](docs/index.html), [`docs/workbench/index.html`](docs/workbench/index.html),
+[`docs/dma/index.html`](docs/dma/index.html) or [`docs/treasure/index.html`](docs/treasure/index.html) in a browser.  Each simulator page is a single file with its engine
 inlined, so it opens straight from disk.
 
 **Build and test**
 
 | To | Needs | Run (from the repository root) |
 |---|---|---|
-| rebuild both engines and all of `docs/` | Rust 1.78+, `rustup target add wasm32-unknown-unknown`, `sh`, `python3` | `sh build.sh` |
-| run the Rust tests of both engines | Rust | `cargo test` |
-| run the page and WebAssembly checks | Node 18+ | `node dma/dma-wasm/testdata/check_dma_wasm.mjs`, and from `workbench/game-wasm`: `node testdata/check_page_play.mjs`, `check_page_logic.mjs`, `check_wasm_parity.mjs`, `check_paper_templates.mjs` |
+| rebuild the engines and all of `docs/` | Rust 1.78+, `rustup target add wasm32-unknown-unknown`, `sh`, `python3` | `sh build.sh` |
+| run the Rust tests of the engines | Rust | `cargo test` |
+| run the page and WebAssembly checks | Node 18+ | `node dma/dma-wasm/testdata/check_dma_wasm.mjs`, `node treasure/treasure-wasm/testdata/check_treasure_wasm.mjs`, and from `workbench/game-wasm`: `node testdata/check_page_play.mjs`, `check_page_logic.mjs`, `check_wasm_parity.mjs`, `check_paper_templates.mjs` |
 | explore a graph from the command line | Rust | `cargo run -p game-wasm --bin explore -- --help` |
-| serve the source pages | Python 3 | `python -m http.server 8000 --directory workbench/site` (or `dma/site`) |
+| serve the source pages | Python 3 | `python -m http.server 8000 --directory workbench/site` (or `dma/site`, `treasure/site`) |
 
-The repository is one Cargo workspace (`Cargo.toml`): `workbench/game-wasm` and `dma/dma-wasm`, one `Cargo.lock`,
+The repository is one Cargo workspace (`Cargo.toml`): `workbench/game-wasm`, `dma/dma-wasm` and `treasure/treasure-wasm`, one `Cargo.lock`,
 one `target/`.
 
 ## Embedding
@@ -63,7 +64,7 @@ Include `embed.js` and give it an element:
 `MobileAutomata.embed(target, { system, params, width, height, base })` returns `{ iframe, ready, call(method,
 params), on(event, fn), destroy() }`.  `MobileAutomata.url(system, params)` gives the iframe URL alone.
 
-**Without the script.** Point an iframe at `…/dma/?embed=1&…` or `…/workbench/?embed=1&…` and use `postMessage`:
+**Without the script.** Point an iframe at `…/dma/?embed=1&…`, `…/workbench/?embed=1&…` or `…/treasure/?embed=1&…` and use `postMessage`:
 
     host → frame   { type: 'ma:call', id, method, params }
     frame → host   { type: 'ma:result', id, ok, result | error }
@@ -75,11 +76,11 @@ the visitor's saved workbench (`localStorage`).  `origin=<host origin>` limits b
 
 | system | method | params | does |
 |---|---|---|---|
-| both | `state` | | the configuration and the run |
-| both | `engine` | `{request}` | sends a raw request in the engine's line protocol and returns its JSON |
-| both | `step` | `{count}` (workbench also `{choice}`) | steps (the workbench's automatic adversary chooses) |
-| both | `play` / `pause` | `{speed}` 1–10 | starts and stops the animation |
-| both | `reset` | DMA: `{budget, termination}` | back to the start |
+| all | `state` | | the configuration and the run |
+| all | `engine` | `{request}` | sends a raw request in the engine's line protocol and returns its JSON |
+| all | `step` | `{count}` (workbench also `{choice}`) | steps (the workbench's automatic adversary chooses) |
+| all | `play` / `pause` | `{speed}` 1–10 | starts and stops the animation |
+| all | `reset` | DMA: `{budget, termination}` | back to the start |
 | DMA | `catalog` | | graph families, strategies and terminations with their parameters |
 | DMA | `build` | `{graph, params, edges, start, strategy, strategyParams, budget, termination, set}` | a new graph and run |
 | DMA | `run` | `{max}` | steps until the run halts |
@@ -90,6 +91,11 @@ the visitor's saved workbench (`localStorage`).  `origin=<host origin>` limits b
 | Workbench | `setRule` | `{rule, k, table, agents}` | sets the rule, the colours, table rows (`row paint>target;…`) and the number of agents |
 | Workbench | `analyse` | `{kind: 'exact' \| 'walks', cap, walks}` | the exact game or random walks; returns the engine's verdict |
 | Workbench | `tab` | `{name}` | shows the play, rules or analysis panel |
+| Treasure | `catalog` | | graph families and sequences with their parameters |
+| Treasure | `build` | `{graph, params, edges, start, treasure, sequence, seed, portseed}` | a new graph and run |
+| Treasure | `place` | `{start, treasure}` | moves the start or the treasure; the run restarts |
+| Treasure | `sequence` / `ports` | `{sequence, seed}` / `{portseed}` | other sequences, or shuffled ports (0: the default ones); the run restarts |
+| Treasure | `phase` / `run` | — / `{max}` | moves to the end of the phase, or until the treasure |
 
 URL parameters:
 
@@ -98,6 +104,8 @@ URL parameters:
   `autoplay=1` and `speed`.
 * **Workbench:** `preset`, `graph`, `k`, `rule`, `agents`, `table`, `tab`, `panel=0` (hides the side panel), `tools=0`
   (hides the header), `autoplay=1` and `speed`.
+* **Treasure:** `graph`, `graph.<param>`, `edges`, `start`, `treasure`, `sequence`, `seed`, `portseed`, `panel=1`, `controls=0`,
+  `theme`, `autoplay=1` and `speed`.
 
 ## Hosting
 
