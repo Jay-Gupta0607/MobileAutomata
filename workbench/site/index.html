@@ -1039,7 +1039,7 @@ function bagChips(rowText) {
 // ------------------------------------------------------------ persistence (per-browser convenience only)
 function save() { state.tableStops = undefined; if (EMBED) return; try { localStorage.setItem('cew.state', JSON.stringify({ k: state.k, nodes: state.nodes, edges: state.edges, start: state.start, table: [...state.table.entries()], def: state.def, sweep: state.sweep, algoSrc: state.algoSrc, agents: state.agents, back: state.back, twoRule: state.twoRule })); } catch (e) { /* storage unavailable */ } }
 function restore() {
-  try { const s = JSON.parse(localStorage.getItem('cew.state') || 'null'); if (!s || !s.nodes || !s.nodes.length) return false; state.k = s.k || 5; state.nodes = s.nodes; state.edges = s.edges || []; state.start = s.start || 0; state.table = new Map(s.table || []); state.def = s.def || 'none'; state.sweep = s.sweep || [0, 4, 0]; state.algoSrc = s.algoSrc || ''; state.agents = s.agents === 2 ? 2 : 1; state.back = s.back || null; state.twoRule = TWO_RULES.includes(s.twoRule) ? s.twoRule : 'a2c5'; if (state.agents === 2) { state.def = state.twoRule; state.algoSrc = ''; } return true; } catch (e) { return false; }
+  try { const s = JSON.parse(localStorage.getItem('cew.state') || 'null'); if (!s || !s.nodes || !s.nodes.length) return false; state.k = s.k || 5; state.nodes = s.nodes; state.edges = s.edges || []; state.start = s.start || 0; state.table = new Map(s.table || []); state.def = s.def || 'none'; state.sweep = s.sweep || [0, 4, 0]; state.algoSrc = s.algoSrc || ''; state.agents = s.agents === 2 ? 2 : 1; state.back = s.back || null; state.twoRule = TWO_RULES.includes(s.twoRule) ? s.twoRule : 'a2c5'; if (state.agents === 2) { state.def = state.twoRule; state.algoSrc = ''; if (twoRuleForColours(state.k, state.def) !== state.def) state.k = COLOUR_NEED[state.def].n; } return true; } catch (e) { return false; }
 }
 
 // ------------------------------------------------------------ play
@@ -1624,9 +1624,16 @@ function frameState() {
 let frameQueued = false;
 function frameUpdate() { if (!IN_FRAME || frameQueued) return; frameQueued = true; Promise.resolve().then(() => { frameQueued = false; framePost({ type: 'ma:event', system: 'workbench', event: 'update', data: frameState() }); }); }
 function frameRule(rule, k, table, agents) {
-  if (agents !== undefined) { const a = +agents === 2 ? 2 : 1; if (a !== state.agents) applyAgents(a); }
+  // checked before anything changes: with two agents the colours go with the rule as in the colours box (five are A_2x5,
+  // four A_2x4 or A_2x4n, another number leaves the rule), so a k that would choose another rule than the one asked for is refused
+  const kk = k === undefined ? undefined : Math.round(+k);
+  if (kk !== undefined && !(kk >= 2 && kk <= 6)) throw new Error('k must be between 2 and 6');
+  const two = agents !== undefined ? +agents === 2 : state.agents === 2;
+  if (two && rule !== undefined && !TWO_RULES.includes(rule)) throw new Error(`two agents run ${TWO_RULES.slice(0, -1).join(', ')} or ${TWO_RULES.at(-1)}`);
+  if (two && rule !== undefined && kk !== undefined && twoRuleForColours(kk, rule) !== rule) throw new Error(`with two agents, k ${kk} goes with ${twoRuleForColours(kk, rule)}, not ${rule}`);
+  if (agents !== undefined) { const a = two ? 2 : 1; if (a !== state.agents) applyAgents(a); }
   if (rule !== undefined) {
-    if (state.agents === 2) { if (!TWO_RULES.includes(rule)) throw new Error(`two agents run ${TWO_RULES.slice(0, -1).join(', ')} or ${TWO_RULES.at(-1)}`); setTwoRule(rule); state.k = COLOUR_NEED[rule] ? COLOUR_NEED[rule].n : state.k; }
+    if (state.agents === 2) setTwoRule(rule);
     else {
       const names = [...$('#default').options].map((o) => o.value);
       if (!names.includes(rule) && !/^sweep:\d+,\d+,\d+$/.test(rule)) throw new Error(`unknown rule ${rule} (one of ${names.join(', ')}, or sweep:c,t,p)`);
@@ -1635,7 +1642,7 @@ function frameRule(rule, k, table, agents) {
       $('#default').value = state.def;
     }
   }
-  if (k !== undefined) { const kk = Math.round(+k); if (!(kk >= 2 && kk <= 6)) throw new Error('k must be between 2 and 6'); state.k = kk; }
+  if (kk !== undefined) { if (state.agents === 2) chooseColours(kk); else state.k = kk; }
   if (table !== undefined) state.table = parseTableText(String(table).replace(/;/g, '\n'));
   $('#k').value = state.k; $('#agents').value = String(state.agents);
 }

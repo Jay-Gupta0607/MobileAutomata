@@ -18,7 +18,7 @@ let src = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 const head = '(async function () {', tail = /resetPlay\(\); render\(\);\n\}\)\(\);\s*$/;
 if (!src.includes(head) || !tail.test(src)) throw new Error('the page script no longer has the shape this test expects');
 src = src.replace(head, 'globalThis.__ready = ' + head).replace(tail, `resetPlay(); render();
-globalThis.__page = { state, loadGraphText, resetPlay, stepOnce, undo, loadReplay, render, save, paperMode, namedColours, cname, usesStop, engine, requestText, compileAlgo, ALGO_TEMPLATES, playPaperStatus, makeRandomGraph, analyse, togglePlay, applyAgents, setTwoRule, applyChoice, applyPreset, chooseColours, frameRule };
+globalThis.__page = { state, loadGraphText, resetPlay, stepOnce, undo, loadReplay, render, save, paperMode, namedColours, cname, usesStop, engine, requestText, compileAlgo, ALGO_TEMPLATES, playPaperStatus, makeRandomGraph, analyse, togglePlay, applyAgents, setTwoRule, applyChoice, applyPreset, chooseColours, frameRule, restore };
 })();`);
 
 // a stand-in for an element: remembers what is set on it, answers every method with itself (and notes which were called)
@@ -54,7 +54,7 @@ const workers = []; // every worker the page starts; one that is told a number i
 class Worker { constructor() { workersStarted++; workers.push(this); } postMessage(m) { if (m && m.type === 'init') queueMicrotask(() => this.onmessage({ data: { type: 'ready' } })); else if (typeof m === 'number') this.tickMs = m; } terminate() {} }
 const sandbox = {
   document, Worker, performance: { now: () => fakeNow }, console, setInterval, clearInterval, setTimeout, clearTimeout, Blob, URL, TextEncoder, TextDecoder,
-  localStorage: { getItem: () => null, setItem() {} },
+  localStorage: (() => { const kept = new Map(); return { getItem: (key) => (kept.has(key) ? kept.get(key) : null), setItem: (key, value) => { kept.set(key, String(value)); } }; })(), // empty at the start, as before
   fetch: async () => { const b = readFileSync(join(site, 'game.wasm')); return { ok: true, arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; },
   alert: (m) => alerts.push(String(m)), confirm: () => true,
 };
@@ -735,6 +735,37 @@ for (const rule of ['a2c5', 'a2c4', 'a2c4n']) {
 {
   let refused = ''; try { P.frameRule('agen6', undefined, undefined, 2); } catch (err) { refused = err.message; }
   same(refused, 'two agents run a2c5, a2c4 or a2c4n', 'setRule refuses a one-agent rule for two agents and names the three it takes');
+}
+// setRule's k with two agents goes through the colours box: five colours are A_2x5, four A_2x4 (or A_2x4n in use), another number
+// leaves the rule; a k that would choose another rule than the one asked for is refused, and then nothing changes
+{
+  const two = (rule) => Object.assign(P.state, { k: COLOUR_NEED_N[rule], def: rule, agents: 2, twoRule: rule, back: null });
+  const COLOUR_NEED_N = { a2c5: 5, a2c4: 4, a2c4n: 4 };
+  two('a2c4'); P.frameRule(undefined, 5);
+  same([P.state.def, P.state.k], ['a2c5', 5], 'setRule k 5 with A_2x4 in use: A_2x5, as the colours box does');
+  two('a2c5'); P.frameRule(undefined, 4);
+  same([P.state.def, P.state.k], ['a2c4', 4], 'setRule k 4 with A_2x5 in use: A_2x4');
+  two('a2c4n'); P.frameRule(undefined, 4);
+  same([P.state.def, P.state.k], ['a2c4n', 4], 'setRule k 4 with A_2x4n in use: A_2x4n stays');
+  two('a2c4'); P.frameRule('a2c4', 6, undefined, 2);
+  same([P.state.def, P.state.k], ['a2c4', 6], 'setRule a2c4 with k 6: allowed, two colours unused, as in the colours box');
+  two('a2c4n'); P.frameRule('a2c4', 4, undefined, 2);
+  same([P.state.def, P.state.k], ['a2c4', 4], 'setRule a2c4 with k 4 from A_2x4n');
+  two('a2c4n'); let refused = '';
+  try { P.frameRule('a2c4', 5, undefined, 2); } catch (err) { refused = err.message; }
+  same([refused, P.state.def, P.state.k], ['with two agents, k 5 goes with a2c5, not a2c4', 'a2c4n', 4], 'setRule a2c4 with k 5 is refused and changes nothing');
+  Object.assign(P.state, { k: 6, def: 'sigma', agents: 1, back: null, twoRule: 'a2c4n' }); refused = '';
+  try { P.frameRule('a2c5', 4, undefined, 2); } catch (err) { refused = err.message; }
+  same([refused, P.state.agents, P.state.k], ['with two agents, k 4 goes with a2c4, not a2c5', 1, 6], 'from one agent, a refused setRule leaves one agent and its colours');
+}
+// a state saved before two agents brought exactly their colours (A_2x4n with five) is brought into line when it is restored
+{
+  P.loadGraphText('3 0 0-1,1-2');
+  Object.assign(P.state, { k: 5, def: 'a2c4n', agents: 2, twoRule: 'a2c4n', back: { k: 5, def: 'sigma', algoSrc: '' } });
+  P.save(); P.state.k = 3;
+  same([P.restore(), P.state.agents, P.state.def, P.state.k], [true, 2, 'a2c4n', 4], 'restoring two agents with A_2x4n and five colours gives four');
+  Object.assign(P.state, { k: 6, def: 'a2c4', agents: 2, twoRule: 'a2c4' }); P.save(); P.state.k = 3;
+  same([P.restore(), P.state.def, P.state.k], [true, 'a2c4', 6], 'six colours with A_2x4 (two unused, as the colours box allows) stay');
 }
 
 console.log(bad === 0 ? 'page play ok (the real page script, the real engine)' : `${bad} problem(s)`);
