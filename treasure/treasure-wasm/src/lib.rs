@@ -104,6 +104,9 @@ fn whole(v: &str) -> Option<i64> {
 
 /// A vertex by id or by name (the example's s, a, b, ...).
 fn vertex(g: &Graph, s: &str, what: &str) -> Result<usize, String> {
+    if s.is_empty() {
+        return Err(format!("{}: no vertex given", what));
+    }
     if let Some(names) = &g.names {
         if let Some(i) = names.iter().position(|x| x == s) {
             return Ok(i);
@@ -257,7 +260,7 @@ fn snapshot(s: &Session, full: bool, svg: bool) -> String {
 ///   edges <text>                     custom: u-v,u-v,... (ports in list order), u.pu-v.pv,... (explicit
 ///                                    ports), either one optionally after `n start` (the workbench's import format)
 ///   start <vertex>                   the start s (default: the family's)
-///   treasure <vertex>                the treasure v* (default: the example's t, else a farthest vertex)
+///   treasure <vertex>                the treasure v* (default: the example's t unless it is the start, else a farthest vertex)
 ///   sequence <key>                   example | n3 | n2 (default example)
 ///   seed <int>                       of the random sequences (default 1)
 ///   portseed <int>                   0 keeps the family's ports, otherwise they are shuffled (seeded)
@@ -365,8 +368,9 @@ fn build(r: &Request) -> String {
             Ok(v) => v,
             Err(e) => return err(&e),
         },
+        // the example keeps its treasure t unless the start is t
         None => match g.treasure {
-            Some(t) if r.start.is_none() => t,
+            Some(t) if t != start => t,
             _ => g.farthest(start),
         },
     };
@@ -534,6 +538,7 @@ mod tests {
             ("cmd step\ncount -5", "count must be a whole number of moves, 0 or more (got \"-5\")"),
             ("cmd build\ngraph tree\ngraph.n abc", "graph.n must be a whole number (got \"abc\")"),
             ("cmd state\nfrob 3", "unknown line \"frob 3\""),
+            ("cmd place\nstart", "start: no vertex given"),
         ] {
             let s = handle(req);
             assert!(s.contains(&js(want)), "{}: {}", req, s);
@@ -550,10 +555,34 @@ mod tests {
             ("0.1-1.0", "vertex 0 has no port 0: its 1 edge must use the port 0"),
             ("0.0-1.0,0.2-2.0", "vertex 0 has no port 1: its 2 edges must use the ports 0 … 1"),
             ("0 1-2", "bad edge"),
+            // numbers far out of range are refused before any arithmetic on them (they used to wrap or run out of memory)
+            ("0.4294967295-1.0", "edge 0.4294967295-1.0: port 4294967295 is too large"),
+            ("0.1000000-1.0", "port 1000000 is too large"),
+            ("0-4294967295", "edge 0-4294967295: vertex 4294967295 is beyond the 200 vertices allowed (0 … 199)"),
+            ("0-200", "vertex 200 is beyond the 200 vertices allowed"),
+            ("0-18446744073709551616", "bad edge"),
         ] {
             let e = graph::build("custom", &[], text).err().unwrap_or_default();
             assert!(e.contains(want), "{}: {}", text, e);
         }
+        assert!(graph::build("custom", &[], "0-199").err().unwrap_or_default().contains("not connected"));
+        // a long run of spaces costs linear time
+        let t0 = std::time::Instant::now();
+        let g = graph::build("custom", &[], &format!("0 -{}1,1-2", " ".repeat(300_000))).unwrap();
+        assert_eq!((g.n, g.m()), (3, 2));
+        assert!(t0.elapsed().as_secs_f64() < 2.0, "300 000 spaces took {:?}", t0.elapsed());
+    }
+
+    #[test]
+    fn the_example_keeps_its_treasure_unless_it_is_the_start() {
+        let t = |req: &str| {
+            let s = handle(&format!("cmd build\ngraph example\n{}\nsvg 0", req));
+            s.split("\"treasure\":").nth(1).and_then(|x| x.split(',').next()).unwrap_or("?").to_string()
+        };
+        assert_eq!(t(""), "5", "the example's t");
+        assert_eq!(t("start a"), "5", "another start keeps t");
+        assert_eq!(t("start t"), "2", "from t the treasure is a farthest vertex: b, at distance 4 (t d a c b)");
+        assert_eq!(t("start a\ntreasure f"), "7", "a treasure given wins");
     }
 
     #[test]

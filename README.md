@@ -28,8 +28,8 @@ each), with no differences.  The one exception is a graph where the old page cra
 ## Quick start
 
 **Just use it.**  Open [`docs/index.html`](docs/index.html), [`docs/workbench/index.html`](docs/workbench/index.html),
-[`docs/dma/index.html`](docs/dma/index.html) or [`docs/treasure/index.html`](docs/treasure/index.html) in a browser.  Each simulator page is a single file with its engine
-inlined, so it opens straight from disk.
+[`docs/dma/index.html`](docs/dma/index.html) or [`docs/treasure/index.html`](docs/treasure/index.html) in a browser.
+Each simulator page is a single file with its engine inlined, so it opens straight from disk.
 
 **Build and test**
 
@@ -41,8 +41,8 @@ inlined, so it opens straight from disk.
 | explore a graph from the command line | Rust | `cargo run -p game-wasm --bin explore -- --help` |
 | serve the source pages | Python 3 | `python -m http.server 8000 --directory workbench/site` (or `dma/site`, `treasure/site`) |
 
-The repository is one Cargo workspace (`Cargo.toml`): `workbench/game-wasm`, `dma/dma-wasm` and `treasure/treasure-wasm`, one `Cargo.lock`,
-one `target/`.
+The repository is one Cargo workspace (`Cargo.toml`): `workbench/game-wasm`, `dma/dma-wasm` and
+`treasure/treasure-wasm`, one `Cargo.lock`, one `target/`.
 
 ## Embedding
 
@@ -64,7 +64,8 @@ Include `embed.js` and give it an element:
 `MobileAutomata.embed(target, { system, params, width, height, base })` returns `{ iframe, ready, call(method,
 params), on(event, fn), destroy() }`.  `MobileAutomata.url(system, params)` gives the iframe URL alone.
 
-**Without the script.** Point an iframe at `…/dma/?embed=1&…`, `…/workbench/?embed=1&…` or `…/treasure/?embed=1&…` and use `postMessage`:
+**Without the script.** Point an iframe at `…/dma/?embed=1&…`, `…/workbench/?embed=1&…` or `…/treasure/?embed=1&…`
+and use `postMessage`:
 
     host → frame   { type: 'ma:call', id, method, params }
     frame → host   { type: 'ma:result', id, ok, result | error }

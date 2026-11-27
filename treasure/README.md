@@ -44,7 +44,8 @@ the WebAssembly instance between calls.
                                      edges are separated by commas, semicolons or spaces, and spaces around the
                                      dash or the dot are allowed (0 - 1 is 0-1)
       start <vertex>                 the start s (default: the family's; the example's names s, a, b, … work too)
-      treasure <vertex>              the treasure v* (default: the example's t, else a vertex farthest from s)
+      treasure <vertex>              the treasure v* (default: the example's t unless it is the start, else a
+                                     vertex farthest from s)
       sequence <key>                 example | n3 | n2 (default example)
       seed <int>                     of the random sequences, 1 … 4294967295 (default 1)
       portseed <int>                 0 keeps the family's ports, otherwise they are shuffled (seeded), up to 4294967295
@@ -64,8 +65,9 @@ The answer has `state`: `n`, `m`, `start`, `treasure`, `cur`, `entry` (null befo
 `terms`), `illustrative`, `sequence`, `seed`, `moves`, `found`, `stopped`, `foundPhase`, `guaranteedPhase` (the first
 `N ≥ n`), `d`, `ed` (the edges with an endpoint at distance less than `d` from `s`) and `phases` (`N`, `length`,
 `moves` of each phase so far).  It has `last`, the move just made: `from`, `to`, `p`, `x`, `degree`, `exit`, `arrive`,
-`N`, `term` and `phaseEnded`.  It has `svg`.  `build`, `state` and `ports` also give `graph` (`kind`, `n`, `m`,
-`names`, `degrees`, `edges` as `[u, v, port_u, port_v]`, `positions` and `portseed`).
+`N`, `term` and `phaseEnded`.  It has `svg`.  `build` and `state` also give `graph` (`kind`, `n`, `m`, `names`,
+`degrees`, `edges` as `[u, v, port_u, port_v]`, `positions` and `portseed`), and so does any command with a
+`portseed` line (`ports`, `place` or `sequence`), since the ports change.
 
 Graphs have at most 200 vertices and must be simple and connected (the engine says which vertices cannot be reached).
 A run stops after 5 000 000 moves.

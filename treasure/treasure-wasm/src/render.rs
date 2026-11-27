@@ -101,7 +101,7 @@ pub fn svg(run: &Run) -> String {
         if run.phase_edges.contains(&(u, v)) {
             cls.push_str(" walk");
         }
-        if last.map_or(false, |m| (m.from == u && m.to == v) || (m.from == v && m.to == u)) {
+        if last.is_some_and(|m| (m.from == u && m.to == v) || (m.from == v && m.to == u)) {
             cls.push_str(" last");
         }
         let _ = write!(s, "<line class=\"{}\" x1=\"{:.1}\" y1=\"{:.1}\" x2=\"{:.1}\" y2=\"{:.1}\"/>", cls, a.0, a.1, b.0, b.1);
@@ -113,7 +113,7 @@ pub fn svg(run: &Run) -> String {
             let (dx, dy) = (b.0 - a.0, b.1 - a.1);
             let len = (dx * dx + dy * dy).sqrt().max(1e-9);
             let off = 27.0f64.min(len / 2.0 - 2.0).max(0.0);
-            let used = last.map_or(false, |m| (m.from == v && m.exit == q) || (m.to == v && m.arrive == q));
+            let used = last.is_some_and(|m| (m.from == v && m.exit == q) || (m.to == v && m.arrive == q));
             let _ = write!(s, "<text class=\"port{}\" x=\"{:.1}\" y=\"{:.1}\">{}</text>", if used { " used" } else { "" }, a.0 + dx / len * off, a.1 + dy / len * off, q);
         }
     }

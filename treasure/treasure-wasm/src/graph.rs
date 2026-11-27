@@ -239,18 +239,23 @@ fn example() -> Graph {
 /// `u-v,u-v,...` (ports in the order of the list), `u.pu-v.pv,...` (explicit ports on every edge),
 /// optionally after `n start` as in the workbench's import format (`32 0 0-1,0-2,...`).
 fn custom(text: &str) -> Result<Graph, String> {
-    // spaces around the dash or the port's dot belong to the edge: "0 - 1" is 0-1
+    // spaces around the dash or the port's dot belong to the edge: "0 - 1" is 0-1 (one pass each way, so long
+    // runs of spaces cost linear time)
     let chars: Vec<char> = text.chars().collect();
-    let joins = |c: Option<&char>| matches!(c, Some('-') | Some('.'));
-    let text: String = chars
-        .iter()
-        .enumerate()
-        .filter(|&(i, c)| {
-            !c.is_whitespace()
-                || !(joins(chars[..i].iter().rev().find(|c| !c.is_whitespace())) || joins(chars[i + 1..].iter().find(|c| !c.is_whitespace())))
-        })
-        .map(|(_, &c)| c)
-        .collect();
+    let joins = |c: Option<char>| matches!(c, Some('-') | Some('.'));
+    let mut after = vec![None; chars.len() + 1]; // the first character from i on that is not a space
+    for i in (0..chars.len()).rev() {
+        after[i] = if chars[i].is_whitespace() { after[i + 1] } else { Some(chars[i]) };
+    }
+    let (mut text, mut before) = (String::with_capacity(chars.len()), None);
+    for (i, &c) in chars.iter().enumerate() {
+        if !c.is_whitespace() {
+            before = Some(c);
+        } else if joins(before) || joins(after[i + 1]) {
+            continue;
+        }
+        text.push(c);
+    }
     let toks: Vec<&str> = text.split(|c: char| c == ',' || c == ';' || c.is_whitespace()).filter(|t| !t.is_empty()).collect();
     let (mut n_given, mut start, mut rest) = (None, 0usize, &toks[..]);
     if toks.len() >= 2 && !toks[0].contains('-') && !toks[1].contains('-') {
@@ -270,12 +275,21 @@ fn custom(text: &str) -> Result<Graph, String> {
         return Err("no edges: list them as u-v,u-v,…".into());
     }
     let num = |s: &str, t: &str| s.parse::<usize>().map_err(|_| format!("bad edge \"{}\": write u-v (or u.pu-v.pv)", t));
+    // vertices and ports are bounded before any arithmetic on them
+    let vert = |s: &str, t: &str| match num(s, t)? {
+        v if v >= MAX_NODES => Err(format!("edge {}: vertex {} is beyond the {} vertices allowed (0 … {})", t, v, MAX_NODES, MAX_NODES - 1)),
+        v => Ok(v),
+    };
+    let port = |s: &str, t: &str| match num(s, t)? {
+        p if p >= MAX_NODES => Err(format!("edge {}: port {} is too large (a vertex of degree d has the ports 0 … d − 1)", t, p)),
+        p => Ok(p),
+    };
     let (mut plain, mut ported) = (Vec::new(), Vec::new());
     for &t in rest {
         let (a, b) = t.split_once('-').ok_or_else(|| format!("bad edge \"{}\": write u-v (or u.pu-v.pv)", t))?;
         match (a.split_once('.'), b.split_once('.')) {
-            (None, None) => plain.push((num(a, t)?, num(b, t)?)),
-            (Some((u, pu)), Some((v, pv))) => ported.push((num(u, t)?, num(v, t)?, num(pu, t)?, num(pv, t)?)),
+            (None, None) => plain.push((vert(a, t)?, vert(b, t)?)),
+            (Some((u, pu)), Some((v, pv))) => ported.push((vert(u, t)?, vert(v, t)?, port(pu, t)?, port(pv, t)?)),
             _ => return Err(format!("edge {}: give both ports or neither", t)),
         }
     }
@@ -286,9 +300,6 @@ fn custom(text: &str) -> Result<Graph, String> {
     let n = n_given.unwrap_or(max + 1);
     if max >= n {
         return Err(format!("edge to vertex {}, outside 0 … {}", max, n - 1));
-    }
-    if n > MAX_NODES {
-        return Err(format!("at most {} vertices", MAX_NODES));
     }
     let order = if ported.is_empty() {
         if let Some(&(u, _)) = plain.iter().find(|(u, v)| u == v) {
@@ -454,9 +465,10 @@ pub fn stress_layout(order: &[Vec<usize>]) -> Vec<(f64, f64)> {
         }
         best.0
     };
+    // two far ends of the graph, and a vertex far from both: the first guess of the two axes
     let a = far(0, None);
     let b = far(a, None);
-    let c = { let mut best = (0, -1.0); for i in 0..n { let v = dist[a][i].min(dist[b][i]); if v > best.1 { best = (i, v); } } best.0 };
+    let c = far(a, Some(b));
     let mut rng = Mulberry32(0x51ed);
     let mut x: Vec<(f64, f64)> = (0..n).map(|i| (dist[a][i] - dist[b][i] + 0.05 * rng.next(), dist[c][i] + 0.05 * rng.next())).collect();
     for _ in 0..300 {

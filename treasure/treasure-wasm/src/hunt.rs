@@ -43,7 +43,7 @@ impl SeqKind {
     }
     pub fn parse(s: &str) -> Option<SeqKind> {
         match s {
-            "example" | "figure" => Some(SeqKind::Example),
+            "example" => Some(SeqKind::Example),
             "n3" => Some(SeqKind::N3),
             "n2" => Some(SeqKind::N2),
             _ => None,

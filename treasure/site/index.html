@@ -376,8 +376,12 @@ canvas.addEventListener('pointermove', (e) => {
   setView([drag.v[0] - (e.clientX - drag.x) / s, drag.v[1] - (e.clientY - drag.y) / s, drag.v[2], drag.v[3]]);
 });
 canvas.addEventListener('pointerup', () => {
-  // a click (no drag) on a vertex places the treasure or the start
-  if (drag && !drag.moved && drag.node !== null) tryIt(() => place({ [$('#place').value]: drag.node }));
+  // a click (no drag) on a vertex places the treasure or the start; one already in that role keeps the run
+  // going (so double-clicking it to fit the view does not restart it)
+  if (drag && !drag.moved && drag.node !== null) {
+    const role = $('#place').value;
+    if (!snap || snap.state[role] !== +drag.node) tryIt(() => place({ [role]: drag.node }));
+  }
   drag = null; canvas.classList.remove('dragging');
 });
 canvas.addEventListener('dblclick', () => { view = null; apply(call('cmd state')); });

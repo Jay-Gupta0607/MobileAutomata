@@ -174,7 +174,7 @@ footer a{color:var(--pen)}
         ['play', (s) => s.call('play', { speed: 4 })],
         ['pause', (s) => s.call('pause')],
         ['to the end of the phase', (s) => s.call('phase')],
-        ['treasure at d', (s) => s.call('place', { treasure: 'd' })],
+        ['build: the example, treasure at d', (s) => s.call('build', { graph: 'example', treasure: 'd' })],
         ['build: random graph, 16 vertices', (s) => s.call('build', { graph: 'random', params: { n: 16, seed: 3 }, sequence: 'n3' })],
         ['run to the treasure', (s) => s.call('run')],
         ['reset', (s) => s.call('reset')],

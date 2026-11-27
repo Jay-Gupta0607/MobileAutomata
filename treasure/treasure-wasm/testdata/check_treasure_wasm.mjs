@@ -39,4 +39,4 @@ const b64 = bytes.toString('base64');
 const docs = readFileSync(join(root, 'docs', 'treasure', 'index.html'), 'utf8');
 check(docs.includes(`const WASM_B64 = "${b64}";`), 'docs/treasure/index.html embeds treasure/site/treasure.wasm (run sh build.sh)');
 console.log(bad ? `${bad} failures` : 'treasure wasm ok (catalog, every family and sequence, the example, an import, refusals, docs/treasure embeds this build)');
-process.exit(bad ? 1 : 0);
+process.exitCode = bad ? 1 : 0; // not process.exit(): it can cut off piped output (and trips a libuv assertion on Windows)
