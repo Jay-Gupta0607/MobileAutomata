@@ -135,6 +135,10 @@ played the same way.  Then:
   algorithm does not use is called unused), and the Play tab shows which rule answered the row just read, with a
   one-line description; the ledger keeps the rule of each step, tagged as in the paper (r5 for A_Gen6, D5, C9, U2 for
   the others);
+* the colours are drawn as A_Gen6 draws them: init white, path amber, fin teal, head1 rose, head2 blue, neigh purple,
+  and a colour with one of these names looks the same in every algorithm, whatever its number (A_US5's fin, colour 3,
+  is teal); a lone head (A_US5, A_2x5, A_2x4, A_2x4n) is drawn as head1, and A_C4's front rose like a head.  A_TC3's l0 and l1,
+  and rules without names, keep the colours of their numbers (1 amber, 2 teal, 3 rose, 4 blue, 5 purple);
 * the Analysis tab says what failed, from the engine's own reason (never stops, stopped early, stopped away from the
   start) with the same three indicators, and a found execution can be replayed step by step;
 * the rules table and the define-row prompt offer `stop (paper model)` next to `stay`.
@@ -317,8 +321,8 @@ the one above except for the scheduler: the agents see each other, a rule reads 
 the pair and both agents act in that step; the adversary only chooses where a move to a colour goes.  (This is the
 model in which the agents can communicate; it is not the adversarial turn-taking of A_2x5.)  The agents are identical; the
 page names them A and B, and when they stand together A plays the first role of a rule.  Colours: 0 init (I), 1 head or
-candidate (H), 2 path (P), 3 fin (F); the page draws init white, head amber, path **red** and fin **green** for this rule (the
-other rules keep the palette by colour number).
+candidate (H), 2 path (P), 3 fin (F); the page draws them as A_Gen6 draws init, head1, path and fin: white, rose, amber
+and teal.
 
 A rule is *both agents on a vertex of colour c* (a condition on the colours of the neighbours of that vertex) or *the agents
 on adjacent vertices of colours c and d* (a condition on the neighbours of each vertex, the partner's own vertex left out).  A

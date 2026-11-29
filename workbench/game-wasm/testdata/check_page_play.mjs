@@ -548,17 +548,19 @@ setup({ k: 4, def: 'a2c4', graph: '4 2 0-1,0-2,0-3,1-2,1-3' });
   }
   check(starts >= 70, `${starts} (graph, start) pairs explored`);
 }
-// the path is drawn red and the fin green with A_2x4 (the other rules keep their colours by number)
+// colours follow A_Gen6 by name: A_2x4's path (colour 2) is amber like A_Gen6's path, its fin (3) teal, its head rose
+const legendColours = () => [...String(element('#legend').innerHTML).matchAll(/background:var\(--c(\d)\)/g)].map((m) => +m[1]);
 {
   setup({ k: 4, def: 'a2c4', graph: '3 0 0-1,1-2' });
   const p = P.state.play;
   let guard = 0; while (!p.colours.includes(2) && !p.done && guard++ < 50) P.stepOnce(true);
   P.render();
-  check(String(element('#svg').innerHTML).includes('fill:var(--cred)') && String(element('#legend').innerHTML).includes('var(--cred)') && String(element('#legend').innerHTML).includes('var(--cgreen)'), 'A_2x4: a path vertex is red, and the legend shows red for path and green for fin');
+  check(String(element('#svg').innerHTML).includes('fill:var(--c1)'), 'A_2x4: a path vertex is drawn amber, as A_Gen6 draws path');
+  same(legendColours(), [0, 3, 1, 2], 'A_2x4: the legend draws init, head, path and fin as A_Gen6 draws init, head1, path and fin');
   run(200); P.render();
-  check(String(element('#svg').innerHTML).includes('fill:var(--cgreen)') && !String(element('#svg').innerHTML).includes('fill:var(--cred)'), 'A_2x4: at the end every vertex is fin, drawn green');
+  check(String(element('#svg').innerHTML).includes('fill:var(--c2)') && !String(element('#svg').innerHTML).includes('fill:var(--c1)'), 'A_2x4: at the end every vertex is fin, drawn teal');
   P.setTwoRule('a2c5'); P.render();
-  check(!String(element('#legend').innerHTML).includes('--cred') && !String(element('#legend').innerHTML).includes('--cgreen'), 'A_2x5 keeps the palette by colour number');
+  same(legendColours(), [0, 1, 5, 2, 3], 'A_2x5: init, path, neigh, fin and head drawn as A_Gen6 draws init, path, neigh, fin and head1');
 }
 // a preset graph never changes the number of agents: with two agents it loads its graph and the agents, their rule and the colours stay
 {
@@ -766,6 +768,16 @@ for (const rule of ['a2c5', 'a2c4', 'a2c4n']) {
   same([P.restore(), P.state.agents, P.state.def, P.state.k], [true, 2, 'a2c4n', 4], 'restoring two agents with A_2x4n and five colours gives four');
   Object.assign(P.state, { k: 6, def: 'a2c4', agents: 2, twoRule: 'a2c4' }); P.save(); P.state.k = 3;
   same([P.restore(), P.state.def, P.state.k], [true, 'a2c4', 6], 'six colours with A_2x4 (two unused, as the colours box allows) stay');
+}
+
+// every algorithm of the papers draws a colour with one of A_Gen6's names as A_Gen6 does (a lone head as head1); A_C4's
+// front is rose like a head, A_TC3's l0 and l1 and the rules without names keep their numbers
+{
+  P.applyAgents(1);
+  for (const [def, k, want] of [['agen6', 6, [0, 1, 2, 3, 4, 5]], ['atc3', 3, [0, 1, 2]], ['ac4', 4, [0, 2, 3, 1]], ['aus5', 5, [0, 1, 5, 2, 3]], ['sigma', 5, [0, 1, 2, 3, 4]]]) {
+    setup({ k, def, graph: '3 0 0-1,1-2' }); P.render();
+    same(legendColours(), want, `${def}: the colours of the legend`);
+  }
 }
 
 console.log(bad === 0 ? 'page play ok (the real page script, the real engine)' : `${bad} problem(s)`);

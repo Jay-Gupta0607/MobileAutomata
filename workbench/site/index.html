@@ -122,12 +122,18 @@ details.about p{margin:6px 0}
 </script>
 <style>
 /* this page: the colours of the rules, the tools, the canvas and the tabs (the rest is the shared look above) */
-:root{--c0:#ffffff; --c1:#f4b63e; --c2:#2faf9b; --c3:#e04e67; --c4:#3d74e6; --c5:#8e5ad6; --cred:#e5484d; --cgreen:#3aa655}
+:root{--c0:#ffffff; --c1:#f4b63e; --c2:#2faf9b; --c3:#e04e67; --c4:#3d74e6; --c5:#8e5ad6}
 html,body{height:100%}
 body{font-size:14px;line-height:1.4;display:flex;flex-direction:column}
 .toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:8px 16px;border-bottom:1px solid var(--rule);background:var(--surface)}
 .group{display:flex;align-items:center;gap:6px}
 .group label{color:var(--soft);font-size:12.5px}
+/* a narrow window: a group of tools never runs past the edge; a long menu (the presets) shrinks and shows its
+   options in full when it opens */
+.toolbar .group{min-width:0;max-width:100%}
+.toolbar select{min-width:0;max-width:100%;flex:0 1 auto}
+.toolbar button{white-space:nowrap}
+.toolbar [aria-label="Drawing mode"]{flex-wrap:wrap}
 main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:0;min-height:0}
 @media (max-width:980px){main{grid-template-columns:1fr}}
 #stage{position:relative;background:var(--paper);min-height:420px}
@@ -303,13 +309,16 @@ const WASM_B64 = null; /* build.sh inlines the engine here for the standalone pa
 (async function () {
 'use strict';
 const $ = (s) => document.querySelector(s);
+// The colours of the vertices follow A_Gen6: colour number c is drawn as A_Gen6 draws its colour c (init white,
+// path amber, fin teal, head1 rose, head2 blue, neigh purple), and in every algorithm of the papers a colour with
+// one of those names is drawn the same, whatever its number (A_US5's fin, colour 3, is teal like A_Gen6's fin); a
+// lone head is drawn as head1.  A_C4's front, a name A_Gen6 does not have, is rose like a head;
+// A_TC3's l0 and l1 keep the colours of their numbers, amber and teal.  Rules without names keep the numbers.
 const PAL = ['var(--c0)', 'var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)', 'var(--c5)'];
-// An algorithm may choose its own colours by name: A_2x4 (colours init, head, path, fin) draws the path red and the fin green; `white` lists the
-// colours whose vertex letter is white.  Every other rule keeps the palette above, by colour number.
-const A2C4_PAL = { colours: ['var(--c0)', 'var(--c1)', 'var(--cred)', 'var(--cgreen)'], white: [2, 3] };
-const ALGO_PAL = { a2c4: A2C4_PAL, a2c4n: A2C4_PAL };
-function palOf(c) { const a = activeAlgo(), p = a && ALGO_PAL[a]; return (p && p.colours[c]) || PAL[c]; }
-function whiteInk(c) { const a = activeAlgo(), p = a && ALGO_PAL[a]; return p ? p.white.includes(c) : c === 3 || c === 4 || c === 5; }
+const NAMED_PAL = { init: PAL[0], path: PAL[1], fin: PAL[2], head1: PAL[3], head: PAL[3], head2: PAL[4], neigh: PAL[5], front: PAL[3] };
+const WHITE_INK = [PAL[3], PAL[4], PAL[5]]; // the dark colours, whose vertex letter is white
+function palOf(c) { const a = activeAlgo(), name = a ? colourLabel(c, a) : null; return NAMED_PAL[name] || PAL[c]; }
+function whiteInk(c) { return WHITE_INK.includes(palOf(c)); }
 const CNAME = ['white', 'colour 1', 'colour 2', 'colour 3', 'colour 4', 'colour 5'];
 
 // <page-logic> pure functions, no DOM and no state: checked by game-wasm/testdata/check_page_logic.mjs,
