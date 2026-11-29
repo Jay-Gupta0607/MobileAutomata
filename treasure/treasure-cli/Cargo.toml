@@ -1,0 +1,13 @@
+[package]
+name = "treasure-cli"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.78"
+description = "The Treasure Hunt simulator on the command line: one run with a summary or a trace, batches over seeds as CSV, and the engine's line protocol."
+
+[[bin]]
+name = "treasure"
+path = "src/main.rs"
+
+[dependencies]
+treasure-core = { path = "../treasure-core" }

@@ -1,15 +1,16 @@
 # MobileAutomata
 
 Simulators for mobile automata that explore graphs.  The site is served at <https://drdebmath.github.io/MobileAutomata/>
-from [`docs/`](docs/).  Every engine is Rust compiled to WebAssembly with no dependencies.  The pages are plain HTML
-with no libraries, and each system can be embedded in another page and controlled from it.
+from [`docs/`](docs/).  Every simulator is a Rust crate with no dependencies, used by two front ends: a command-line
+tool and a web page (the same crate compiled to WebAssembly).  The pages are plain HTML with no libraries, and each
+system can be embedded in another page and controlled from it.
 
-| system | page | engine | what it is |
+| system | page | simulator | what it is |
 |---|---|---|---|
 | **Index** | [`docs/index.html`](docs/index.html) (from [`site/`](site/)) | — | the systems, a live embedding demo and the API reference |
-| **Colour Exploration Workbench** | [`docs/workbench/`](docs/workbench/) | [`workbench/game-wasm`](workbench/game-wasm) | one deterministic agent with `k` colours, or two agents with one of three built-in rules; rows `own.bag`, actions `paint>target`, an adversary choosing among same-coloured neighbours; draw a graph, write a rule, play the adversary, or search **every** adversarial execution with the exact game. See [`workbench/README.md`](workbench/README.md). |
-| **DMA Graph Exploration** | [`docs/dma/`](docs/dma/) | [`dma/dma-wasm`](dma/dma-wasm) | a deterministic memoryless automaton with pebbles on a port-labelled graph: the paper's graph families, basic and priority walks σ(δ,p,q), an editable Φ, pebble budgets and termination conditions. See [`dma/README.md`](dma/README.md). |
-| **Treasure Hunt** | [`docs/treasure/`](docs/treasure/) | [`treasure/treasure-wasm`](treasure/treasure-wasm) | one agent looks for a treasure at an unknown vertex of a port-labelled graph by exploration sequences of doubling size (Ta-Shma and Zwick): the simple example of the Mobility Matters atlas, graph families or your own edge list, the example's sequences or seeded random ones, shuffled ports. See [`treasure/README.md`](treasure/README.md). |
+| **Colour Exploration Workbench** | [`docs/workbench/`](docs/workbench/) | [`workbench/game-core`](workbench/game-core) | one deterministic agent with `k` colours, or two agents with one of three built-in rules; rows `own.bag`, actions `paint>target`, an adversary choosing among same-coloured neighbours; draw a graph, write a rule, play the adversary, or search **every** adversarial execution with the exact game. See [`workbench/README.md`](workbench/README.md). |
+| **DMA Graph Exploration** | [`docs/dma/`](docs/dma/) | [`dma/dma-core`](dma/dma-core) | a deterministic memoryless automaton with pebbles on a port-labelled graph: the paper's graph families, basic and priority walks σ(δ,p,q), an editable Φ, pebble budgets and termination conditions. See [`dma/README.md`](dma/README.md). |
+| **Treasure Hunt** | [`docs/treasure/`](docs/treasure/) | [`treasure/treasure-core`](treasure/treasure-core) | one agent looks for a treasure at an unknown vertex of a port-labelled graph by exploration sequences of doubling size (Ta-Shma and Zwick): the simple example of the Mobility Matters atlas, graph families or your own edge list, the example's sequences or seeded random ones, shuffled ports. See [`treasure/README.md`](treasure/README.md). |
 
 The workbench's second mode, **two agents** (the *agents* box), runs one of three built-in rules for two agents that see
 each other: A_2x5, five colours, the agents take turns (the five colours that one agent manages only on restricted
@@ -25,6 +26,28 @@ that does the graphs, Φ, the step function, the layout and the SVG picture.  Th
 JavaScript step for step on 720 configurations (9 graphs × 5 strategies × 4 budgets × 4 terminations, up to 400 steps
 each), with no differences.  The one exception is a graph where the old page crashed (see the ladder below).
 
+## Simulator, command line and web
+
+Each system is three crates:
+
+| crate | what it is | depends on |
+|---|---|---|
+| `<system>-core` (`workbench/game-core`, `dma/dma-core`, `treasure/treasure-core`) | the simulator: graphs, the automaton or the rule, the step function, the layout and the SVG picture, and the line protocol (`protocol.rs`) that both front ends speak | nothing |
+| `<system>-cli` (`workbench/game-cli`, `dma/dma-cli`, `treasure/treasure-cli`) | the command-line tool: `explore`, `dma` and `treasure`; runs, traces, summaries, and the protocol's JSON | the core |
+| `<system>-wasm` (`workbench/game-wasm`, `dma/dma-wasm`, `treasure/treasure-wasm`) | the web build: four C-ABI functions (`alloc`, `dealloc`, `run`, `free_result`) that hand a request to the core; `sh build.sh` inlines it into the page | the core |
+
+The simulation code (graphs, step function, search) knows nothing of the picture or of the protocol, and the core knows
+nothing of the terminal or the browser.  The command line and the page get the same answer for the same request: each
+tool has `--json` (the page's answer at the end of a run) and `request` (raw protocol requests from a file or standard
+input, one JSON answer per request), and the tests compare them with the core's own answer.
+
+    cargo run -q -p treasure-cli --bin treasure -- run --graph example --trace
+    cargo run -q -p treasure-cli --bin treasure -- batch --graph random --n 40 --sequence n3 --seeds 1..50
+    cargo run -q -p dma-cli --bin dma -- run --graph cycle --param n=8 --budget inf
+    cargo run -q -p game-cli --bin explore -- exact --graph "4 0 0-1,0-2,1-3" --rule agen6 --summary
+
+Each tool has `--help`.
+
 ## Quick start
 
 **Just use it.**  Open [`docs/index.html`](docs/index.html), [`docs/workbench/index.html`](docs/workbench/index.html),
@@ -36,13 +59,13 @@ Each simulator page is a single file with its engine inlined, so it opens straig
 | To | Needs | Run (from the repository root) |
 |---|---|---|
 | rebuild the engines and all of `docs/` | Rust 1.78+, `rustup target add wasm32-unknown-unknown`, `sh`, `python3` | `sh build.sh` |
-| run the Rust tests of the engines | Rust | `cargo test` |
+| run the Rust tests of the simulators and the tools | Rust | `cargo test` |
 | run the page and WebAssembly checks | Node 18+ | `node dma/dma-wasm/testdata/check_dma_wasm.mjs`, `node treasure/treasure-wasm/testdata/check_treasure_wasm.mjs`, and from `workbench/game-wasm`: `node testdata/check_page_play.mjs`, `check_page_logic.mjs`, `check_wasm_parity.mjs`, `check_paper_templates.mjs` |
-| explore a graph from the command line | Rust | `cargo run -p game-wasm --bin explore -- --help` |
+| run a simulator from the command line | Rust | `cargo run -p treasure-cli --bin treasure -- --help`, `cargo run -p dma-cli --bin dma -- --help`, `cargo run -p game-cli --bin explore -- --help` |
 | serve the source pages | Python 3 | `python -m http.server 8000 --directory workbench/site` (or `dma/site`, `treasure/site`) |
 
-The repository is one Cargo workspace (`Cargo.toml`): `workbench/game-wasm`, `dma/dma-wasm` and
-`treasure/treasure-wasm`, one `Cargo.lock`, one `target/`.
+The repository is one Cargo workspace (`Cargo.toml`) of the nine crates above, with one `Cargo.lock` and one
+`target/`.
 
 ## Embedding
 

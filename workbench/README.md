@@ -2,13 +2,19 @@
 
 Draw a graph, write a rule, play the adversary, and let the exact game search
 every adversarial execution — in the browser, with no dependencies.  All logic
-is Rust compiled to `wasm32-unknown-unknown` (`game-wasm/`, no crates, plain
+is Rust (`game-core/`, no crates) compiled to `wasm32-unknown-unknown` (`game-wasm/`, plain
 C-ABI exports: `alloc`, `dealloc`, `run`, `free_result`); the page
 (`site/index.html`) is one HTML file with inline CSS and JavaScript and no
 libraries or web fonts.
 
-The crate is a member of the Cargo workspace at the repository root (`../Cargo.toml`): the lock file and `target/`
-are there, and `cargo test` works from here or from the root.  The page can be embedded in another page and driven
+Three crates, members of the Cargo workspace at the repository root (`../Cargo.toml`; the lock file and `target/`
+are there, and `cargo test` works from here or from the root):
+
+* `game-core/`: the simulator: the rules and formulas, the step, the exact game and the walks (`lib.rs`), two agents
+  (`two.rs`, `joint.rs`), and the request protocol with its JSON (`protocol/`).  The search does not use the protocol.
+* `game-cli/`: the command-line tool `explore` (below).
+* `game-wasm/`: the web build, the C ABI over `game_core::handle`, with the page checks and the shared fixtures in
+  `testdata/`.  The page can be embedded in another page and driven
 from it; see "Embedding" in `../README.md` for the URL parameters and the `postMessage` methods.
 
 ## Build
@@ -158,14 +164,14 @@ brings one of the algorithms of the papers to explore.
 
 A native tool over the same engine, for scripts and for checking an algorithm without the page.  It builds
 the request of the protocol below and calls the same `handle` function the WebAssembly build exports, so a
-native run and a browser run answer identically.  From `game-wasm/`:
+native run and a browser run answer identically.  From the repository root:
 
-    cargo run --bin explore -- exact --graph "4 0 0-1,0-2,1-3" --rule agen6 --summary
-    cargo run --bin explore -- play --graph "4 0 0-1,0-2,1-3" --rule agen6 --prefer "1 2 3 0"
-    cargo run --bin explore -- exact --preset sketch1 --rule sigma --cap 3000000 --summary
-    cargo run --bin explore -- walks --graph "3 0 0-1,1-2" --table rules.txt --k 3
-    cargo run --bin explore -- answer --rule agen6 --row 4.001000
-    cargo run --bin explore -- --help
+    cargo run -p game-cli --bin explore -- exact --graph "4 0 0-1,0-2,1-3" --rule agen6 --summary
+    cargo run -p game-cli --bin explore -- play --graph "4 0 0-1,0-2,1-3" --rule agen6 --prefer "1 2 3 0"
+    cargo run -p game-cli --bin explore -- exact --preset sketch1 --rule sigma --cap 3000000 --summary
+    cargo run -p game-cli --bin explore -- walks --graph "3 0 0-1,1-2" --table rules.txt --k 3
+    cargo run -p game-cli --bin explore -- answer --rule agen6 --row 4.001000
+    cargo run -p game-cli --bin explore -- --help
 
 Commands: `exact` (every adversary), `walks`, `play` (one adversary, named by `--prefer`), `answer` (the
 action for one row).  The graph comes from `--graph "n s u-v,..."`, `--graph-file FILE` or `--preset sketch1`
@@ -179,8 +185,8 @@ prints one line, `--request` prints the request instead of running it.
 
 Exit status: 0 explores, 1 fails, 2 undefined row, 3 overflow (raise `--cap`), 4 unrefuted (the walks found no
 failure: not a proof), 5 unfinished (`play` ran out of budget), 64 usage error or an error from the engine.
-`cargo test` in `game-wasm/` also runs the tool's tests (`tests/cli.rs`).  `build.sh` builds only the library
-for WebAssembly.
+`cargo test` in `game-cli/` runs the tool's tests (`tests/cli.rs`).  `build.sh` builds only `game-wasm` for
+WebAssembly.
 
 Native and WebAssembly are held to the same answers by the fixtures in `game-wasm/testdata/fixtures` (protocol
 requests with their expected JSON): `cargo test` runs them natively, and after `sh build.sh`,
@@ -201,7 +207,7 @@ and 255 are not colours and are rejected.  It returns a `u32` little-endian
 length followed by JSON: for `step` the row, its source, action, options and
 the automatic choice; for `exact`/`walks` `{status: explores|fails|undefined|
 overflow|unrefuted, positions, method, trace:{repeat_at, unvisited, steps:[{cur,
-row, paint, target, options, next}]}}`.  `cargo test` in `game-wasm/` checks
+row, paint, target, options, next}]}}`.  `cargo test` in `game-core/` checks
 the engine against the native `cegis` numbers on Sketch I.
 
 ### One play under a named adversary (`cmd play`)
@@ -288,7 +294,7 @@ The semi-DFS of A_US5 and A_Gen6 (an induced path, a head, a finished set) with 
 2 neigh, 3 fin, 4 head.  A probe that is accepted turns its vertex into a second head, and a rejected neighbour cleaning
 itself up may touch both heads; one colour cannot say which to return to, but the agent can go back to *its partner*, which
 stands on the old head.  A finished head is painted fin before the cleanup, which flags the backtrack (A_US5 recolours the
-predecessor for that).  The 21 rules, T1 to T21, are in `game-wasm/src/two.rs` (and in the page's Rules tab); a row is
+predecessor for that).  The 21 rules, T1 to T21, are in `game-core/src/two.rs` (and in the page's Rules tab); a row is
 `own.bag@p`, with `p` = `h` (the other agent is on this vertex), the colour digit of the neighbour holding it, or `-`
 (not next door), for example `4.11001@h`.
 

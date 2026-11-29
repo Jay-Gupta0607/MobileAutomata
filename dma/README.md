@@ -5,9 +5,16 @@ port it entered by, the degree, and whether the vertex is empty (`e`) or holds a
 the port to leave by, and an action on the vertex, `abstain`, `drop` or `pick`.  The agent counts the pebbles it
 carries, but Φ cannot read that count.  The first input, `(⊥, ξ)`, is answered by the `start` entry.
 
-* `dma-wasm/`: the engine, in Rust with no dependencies.  It has the graph families (`graph.rs`), Φ and the strategy
-  presets (`phi.rs`), the step function and the termination conditions (`sim.rs`), and the layout and SVG picture
-  (`render.rs`).  It exports the same C ABI as the workbench engine: `alloc`, `dealloc`, `run` and `free_result`.
+* `dma-core/`: the simulator, in Rust with no dependencies.  It has the graph families (`graph.rs`), Φ and the
+  strategy presets (`phi.rs`), the step function and the termination conditions (`sim.rs`), the layout and SVG picture
+  (`draw.rs`), and the line protocol below (`protocol.rs`, an `Engine` that keeps one run between requests).  The
+  simulation modules do not use the picture or the protocol.
+* `dma-cli/`: the command-line tool `dma` (`cargo run -p dma-cli --bin dma -- --help`): `run` builds a run the way the
+  page does and steps it to the end (`--trace` prints every step, `--json` the page's answer, `--svg FILE` the
+  picture), `catalog`, and `request` (protocol requests from `--file` or standard input, one JSON answer each).  Exit
+  status 0 when the run halted, 1 when it is still running after `--max` steps, 64 for an error.
+* `dma-wasm/`: the web build: the same C ABI as the other engines (`alloc`, `dealloc`, `run` and `free_result`), with
+  the page's one run in a `dma_core::Engine`.
 * `site/index.html`: the page.  It builds its forms from the engine's catalog, puts the engine's SVG on screen, and
   handles zoom and pan, the Φ editor, the play timer and the frame API.  `sh build.sh` (at the repository root)
   writes `site/dma.wasm` and `../docs/dma/index.html`, the page with the engine inlined.

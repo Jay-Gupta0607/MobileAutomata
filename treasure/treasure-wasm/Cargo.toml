@@ -3,9 +3,10 @@ name = "treasure-wasm"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.78"
-description = "Treasure hunt by exploration sequences of doubling size: graph families with port numbers, the sequences, the run, layout and SVG rendering.  No dependencies; plain C-ABI exports for wasm32-unknown-unknown."
+description = "The Treasure Hunt engine for the browser: plain C-ABI exports for wasm32-unknown-unknown over treasure-core's line protocol."
 
 [lib]
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+treasure-core = { path = "../treasure-core" }

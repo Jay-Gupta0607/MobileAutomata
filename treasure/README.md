@@ -21,9 +21,17 @@ The simple example on its default ports reproduces the atlas figure exactly: the
 moves, found in phase `N = 8`.  The terms of the random sequences are the same as those of the atlas simulator's
 JavaScript engine (the Rust tests check both).
 
-* `treasure-wasm/`: the engine, in Rust with no dependencies: the graph families, custom edge lists, port shuffling
-  and layout (`graph.rs`), the sequences and the run (`hunt.rs`), and the SVG picture (`render.rs`).  It exports the
-  same C ABI as the other engines: `alloc`, `dealloc`, `run` and `free_result`.
+* `treasure-core/`: the simulator, in Rust with no dependencies: the graph families, custom edge lists and port
+  shuffling (`graph.rs`), the sequences and the run (`hunt.rs`), the layout and the SVG picture (`draw.rs`), and the
+  line protocol below (`protocol.rs`, an `Engine` that keeps one run between requests).  A graph carries a shape
+  hint (line, ring, grid, tree, free or fixed positions); `draw.rs` turns it into positions once per graph, so
+  shuffled ports keep the drawing.  The simulation modules do not use the picture or the protocol.
+* `treasure-cli/`: the command-line tool `treasure` (`cargo run -p treasure-cli --bin treasure -- --help`): `run`
+  (a summary, `--trace` for every move, `--json` for the page's answer, `--svg FILE` for the picture), `batch` (one
+  line per sequence seed, `--seeds 1..100`), `catalog`, and `request` (protocol requests from `--file` or standard
+  input, one JSON answer each).  Exit status 0 when the treasure is found, 1 when it is not, 64 for an error.
+* `treasure-wasm/`: the web build: the same C ABI as the other engines (`alloc`, `dealloc`, `run` and
+  `free_result`), with the page's one run in a `treasure_core::Engine`.
 * `site/index.html`: the page.  It builds its forms from the engine's catalog, puts the engine's SVG on screen, and
   handles zoom and pan, clicking a vertex to place the treasure or the start, the play timer and the frame API.
   `sh build.sh` (at the repository root) writes `site/treasure.wasm` and `../docs/treasure/index.html`, the page with

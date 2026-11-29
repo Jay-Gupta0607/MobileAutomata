@@ -3,9 +3,10 @@ name = "dma-wasm"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.78"
-description = "The DMA (deterministic memoryless automaton with pebbles) graph-exploration simulator: graph families, strategy presets, the step function, layout and SVG rendering.  No dependencies; plain C-ABI exports for wasm32-unknown-unknown."
+description = "The DMA engine for the browser: plain C-ABI exports for wasm32-unknown-unknown over dma-core's line protocol."
 
 [lib]
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+dma-core = { path = "../dma-core" }

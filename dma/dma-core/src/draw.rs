@@ -1,5 +1,6 @@
 //! Layout and SVG drawing of the run, so the page only has to insert the
-//! markup.  Colours come from CSS classes the host page styles.
+//! markup.  Colours come from CSS classes the host page styles.  The simulation
+//! does not depend on anything here.
 
 use crate::graph::{Graph, LayoutHint};
 use crate::sim::Sim;

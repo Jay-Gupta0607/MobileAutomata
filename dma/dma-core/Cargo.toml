@@ -1,0 +1,8 @@
+[package]
+name = "dma-core"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.78"
+description = "The DMA (deterministic memoryless automaton with pebbles) graph-exploration simulator: graph families, strategy presets, the step function and the termination conditions, with the layout, the SVG picture and the line protocol both front ends use.  No dependencies."
+
+[dependencies]

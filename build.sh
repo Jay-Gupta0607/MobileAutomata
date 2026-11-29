@@ -10,7 +10,8 @@
 # Needs Rust 1.78+ with `rustup target add wasm32-unknown-unknown`, sh and python3.
 set -e
 cd "$(dirname "$0")"
-cargo build --release --lib --target wasm32-unknown-unknown -p game-wasm -p dma-wasm -p treasure-wasm  # --lib: the command-line tool is native only
+# Each simulator is <sys>-core (the simulator), <sys>-cli (the native command line, not built here) and <sys>-wasm (the web build).
+cargo build --release --lib --target wasm32-unknown-unknown -p game-wasm -p dma-wasm -p treasure-wasm
 cp target/wasm32-unknown-unknown/release/game_wasm.wasm workbench/site/game.wasm
 cp target/wasm32-unknown-unknown/release/dma_wasm.wasm dma/site/dma.wasm
 cp target/wasm32-unknown-unknown/release/treasure_wasm.wasm treasure/site/treasure.wasm

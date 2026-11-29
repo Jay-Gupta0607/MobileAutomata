@@ -1,0 +1,10 @@
+[package]
+name = "game-core"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.78"  # the committed Cargo.lock is format version 4
+description = "The colour-exploration game: rows and actions, rules (tables, formulas, the papers' algorithms), one or two agents, the adversary and the exact game, with the line protocol both front ends use.  No dependencies."
+
+[dependencies]
+
+# the release profile is the workspace's (../../Cargo.toml)

@@ -1,7 +1,7 @@
 //! Command-line front end of the colour-exploration engine.
 //!
 //! A thin wrapper: it builds the same request text the browser page sends and calls
-//! `game_wasm::handle`, so a native run and a run in the WebAssembly build give the same
+//! `game_core::handle`, so a native run and a run in the WebAssembly build give the same
 //! answer for the same request.  No dependencies.
 
 use std::io::Write;
@@ -235,7 +235,7 @@ fn build_request(a: &Args) -> Result<String, String> {
     }
     if let Some(k) = &a.k {
         r += &format!("k {}\n", number("--k", k, 2, 6)?);
-    } else if let Some((_, k)) = a.rule.as_deref().and_then(game_wasm::Formula::parse).and_then(|f| f.paper_algorithm()) {
+    } else if let Some((_, k)) = a.rule.as_deref().and_then(game_core::Formula::parse).and_then(|f| f.paper_algorithm()) {
         r += &format!("k {}\n", k); // an algorithm of the papers brings its own number of colours
     }
     if a.command != "answer" {
@@ -379,7 +379,7 @@ fn main() -> ExitCode {
         emit(&request);
         return ExitCode::SUCCESS;
     }
-    let json = game_wasm::handle(&request);
+    let json = game_core::handle(&request);
     if args.summary {
         emit(&format!("{}\n", summary(&json)));
     } else {

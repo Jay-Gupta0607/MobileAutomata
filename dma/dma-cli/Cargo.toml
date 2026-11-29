@@ -1,0 +1,13 @@
+[package]
+name = "dma-cli"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.78"
+description = "The DMA simulator on the command line: one run with a summary or a trace, and the engine's line protocol."
+
+[[bin]]
+name = "dma"
+path = "src/main.rs"
+
+[dependencies]
+dma-core = { path = "../dma-core" }

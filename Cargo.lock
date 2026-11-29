@@ -3,13 +3,55 @@
 version = 4
 
 [[package]]
+name = "dma-cli"
+version = "0.1.0"
+dependencies = [
+ "dma-core",
+]
+
+[[package]]
+name = "dma-core"
+version = "0.1.0"
+
+[[package]]
 name = "dma-wasm"
+version = "0.1.0"
+dependencies = [
+ "dma-core",
+]
+
+[[package]]
+name = "game-cli"
+version = "0.1.0"
+dependencies = [
+ "game-core",
+]
+
+[[package]]
+name = "game-core"
 version = "0.1.0"
 
 [[package]]
 name = "game-wasm"
 version = "0.1.0"
+dependencies = [
+ "game-core",
+]
+
+[[package]]
+name = "treasure-cli"
+version = "0.1.0"
+dependencies = [
+ "treasure-core",
+]
+
+[[package]]
+name = "treasure-core"
+version = "0.1.0"
 
 [[package]]
 name = "treasure-wasm"
 version = "0.1.0"
+dependencies = [
+ "treasure-core",
+]

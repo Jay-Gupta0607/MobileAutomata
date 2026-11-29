@@ -21,6 +21,6 @@ the engine's own tests (sigma* explores Sketch I in 1,601,969 positions; flipswe
 
 To regenerate after an intended change (review the diff before committing), from `game-wasm/`:
 
-    for f in testdata/fixtures/*.req; do cargo run -q --release --bin explore -- --request-file "$f" > "${f%.req}.json"; done
+    for f in testdata/fixtures/*.req; do cargo run -q --release -p game-cli --bin explore -- --request-file "$f" > "${f%.req}.json"; done
 
 The exit status of the tool is non-zero for `fails`, `undefined` and so on; that is expected here.

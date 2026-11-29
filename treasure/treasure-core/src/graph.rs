@@ -1,6 +1,6 @@
-//! Port-labelled graphs: the families, custom edge lists, port shuffling and
-//! the layout.  At a vertex of degree d the ports are exactly 0..d-1, which
-//! the rule (p + x) mod d needs.
+//! Port-labelled graphs: the families, custom edge lists and port shuffling.  At
+//! a vertex of degree d the ports are exactly 0..d-1, which the rule (p + x) mod d
+//! needs.  A graph only says what shape it has; the drawing is in [`crate::draw`].
 
 /// `adj[v][q] = (u, r)`: port `q` at `v` leads to `u`, which it enters by port `r`.
 #[derive(Clone, Debug)]
@@ -9,8 +9,8 @@ pub struct Graph {
     pub adj: Vec<Vec<(usize, usize)>>,
     /// Vertex names (the example names its vertices s, a, b, ...); ids otherwise.
     pub names: Option<Vec<String>>,
-    /// Drawing positions, y downwards, about 70 units between neighbours.
-    pub pos: Vec<(f64, f64)>,
+    /// How the family is drawn (see [`crate::draw::layout`]).
+    pub shape: Shape,
     /// The family's start vertex and, for the example, its treasure.
     pub start: usize,
     pub treasure: Option<usize>,
@@ -70,13 +70,26 @@ impl Graph {
     }
 }
 
+/// What a family looks like, for the drawing: a path in a line, a ring on a circle, a
+/// grid with `cols` columns, a tree from its `root`, any other graph laid out freely
+/// (by graph distances), or the example's fixed positions (y downwards).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Shape {
+    Line,
+    Ring,
+    Grid { cols: usize },
+    Tree { root: usize },
+    Free,
+    Fixed(Vec<(f64, f64)>),
+}
+
 /// From neighbour lists in port order (port 0 first).
-fn from_order(order: Vec<Vec<usize>>, pos: Vec<(f64, f64)>) -> Graph {
+fn from_order(order: Vec<Vec<usize>>, shape: Shape) -> Graph {
     let n = order.len();
     let adj = (0..n)
         .map(|v| order[v].iter().map(|&u| (u, order[u].iter().position(|&w| w == v).expect("symmetric"))).collect())
         .collect();
-    Graph { n, adj, names: None, pos, start: 0, treasure: None }
+    Graph { n, adj, names: None, shape, start: 0, treasure: None }
 }
 
 /// Edges in order; at each vertex the ports follow the order of its edges.
@@ -165,12 +178,12 @@ pub fn build(kind: &str, given: &[(String, i64)], edges: &str) -> Result<Graph, 
         "path" => {
             let n = pv("n") as usize;
             let es: Vec<_> = (0..n - 1).map(|i| (i, i + 1)).collect();
-            from_order(from_edges(n, &es), (0..n).map(|i| (i as f64 * 70.0, 0.0)).collect())
+            from_order(from_edges(n, &es), Shape::Line)
         }
         "cycle" => {
             let n = pv("n") as usize;
             let es: Vec<_> = (0..n).map(|i| (i, (i + 1) % n)).collect();
-            from_order(from_edges(n, &es), circle(n))
+            from_order(from_edges(n, &es), Shape::Ring)
         }
         "grid" => {
             let (r, c) = (pv("rows") as usize, pv("cols") as usize);
@@ -186,16 +199,13 @@ pub fn build(kind: &str, given: &[(String, i64)], edges: &str) -> Result<Graph, 
                     }
                 }
             }
-            let pos = (0..r * c).map(|v| ((v % c) as f64 * 80.0, (v / c) as f64 * 80.0)).collect();
-            from_order(from_edges(r * c, &es), pos)
+            from_order(from_edges(r * c, &es), Shape::Grid { cols: c })
         }
         "tree" => {
             let (n, seed) = (pv("n") as usize, pv("seed") as u32);
             let mut rng = Mulberry32(seed);
             let es: Vec<_> = (1..n).map(|v| (rng.below(v), v)).collect();
-            let order = from_edges(n, &es);
-            let pos = tree_layout(&order, 0);
-            from_order(order, pos)
+            from_order(from_edges(n, &es), Shape::Tree { root: 0 })
         }
         "random" => {
             let (n, seed) = (pv("n") as usize, pv("seed") as u32);
@@ -212,9 +222,7 @@ pub fn build(kind: &str, given: &[(String, i64)], edges: &str) -> Result<Graph, 
                     es.push((a, b));
                 }
             }
-            let order = from_edges(n, &es);
-            let pos = stress_layout(&order);
-            from_order(order, pos)
+            from_order(from_edges(n, &es), Shape::Free)
         }
         "custom" => custom(edges)?,
         _ => unreachable!(),
@@ -230,7 +238,7 @@ fn example() -> Graph {
     // the figure's coordinates (y up, about 20 apart) scaled to drawing units, y down
     let fig = [(12.0, 28.0), (32.0, 44.0), (32.0, 12.0), (54.0, 30.0), (56.0, 50.0), (78.0, 40.0), (78.0, 14.0), (94.0, 28.0)];
     let pos = fig.iter().map(|&(x, y): &(f64, f64)| (x * 3.5, (56.0 - y) * 3.5)).collect();
-    let mut g = from_order(order, pos);
+    let mut g = from_order(order, Shape::Fixed(pos));
     g.names = Some(names.iter().map(|s| s.to_string()).collect());
     g.treasure = Some(id('t'));
     g
@@ -339,7 +347,7 @@ fn custom(text: &str) -> Result<Graph, String> {
         }
         order
     };
-    let g = from_order(order.clone(), vec![(0.0, 0.0); n]);
+    let mut g = from_order(order, Shape::Free);
     let unreached: Vec<String> = g.distances(start).iter().enumerate().filter(|(_, &d)| d == usize::MAX).map(|(v, _)| v.to_string()).collect();
     if !unreached.is_empty() {
         let more = if unreached.len() > 8 { ", …" } else { "" };
@@ -352,7 +360,6 @@ fn custom(text: &str) -> Result<Graph, String> {
             more
         ));
     }
-    let mut g = from_order(order.clone(), stress_layout(&order));
     g.start = start;
     Ok(g)
 }
@@ -372,162 +379,9 @@ pub fn shuffle_ports(g: &Graph, seed: u32) -> Graph {
             r
         })
         .collect();
-    let mut out = from_order(order, g.pos.clone());
+    let mut out = from_order(order, g.shape.clone());
     out.names = g.names.clone();
     out.start = g.start;
     out.treasure = g.treasure;
     out
-}
-
-// ------------------------------------------------------------------ layout
-fn circle(n: usize) -> Vec<(f64, f64)> {
-    let r = (n as f64 * 70.0 / std::f64::consts::TAU).max(110.0);
-    (0..n)
-        .map(|i| {
-            let a = -std::f64::consts::FRAC_PI_2 + std::f64::consts::TAU * i as f64 / n as f64;
-            (r * a.cos(), r * a.sin())
-        })
-        .collect()
-}
-
-/// Layered drawing of a tree from `root` on top: leaves left to right, parents over their children.
-fn tree_layout(order: &[Vec<usize>], root: usize) -> Vec<(f64, f64)> {
-    let n = order.len();
-    let (mut parent, mut depth, mut seen) = (vec![usize::MAX; n], vec![0usize; n], vec![false; n]);
-    let mut bfs = vec![root];
-    seen[root] = true;
-    let mut h = 0;
-    while h < bfs.len() {
-        let v = bfs[h];
-        h += 1;
-        for &u in &order[v] {
-            if !seen[u] {
-                seen[u] = true;
-                parent[u] = v;
-                depth[u] = depth[v] + 1;
-                bfs.push(u);
-            }
-        }
-    }
-    let mut kids = vec![Vec::new(); n];
-    for &v in &bfs[1..] {
-        kids[parent[v]].push(v);
-    }
-    let mut x = vec![0.0; n];
-    let mut leaf = 0.0;
-    let mut stack = vec![(root, false)];
-    while let Some((v, done)) = stack.pop() {
-        if kids[v].is_empty() {
-            x[v] = leaf;
-            leaf += 1.0;
-        } else if done {
-            x[v] = (x[kids[v][0]] + x[*kids[v].last().unwrap()]) / 2.0;
-        } else {
-            stack.push((v, true));
-            for &c in kids[v].iter().rev() {
-                stack.push((c, false));
-            }
-        }
-    }
-    (0..n).map(|v| (x[v] * 60.0, depth[v] as f64 * 80.0)).collect()
-}
-
-/// Stress majorization: drawn distances follow graph distances, the longest spread turned
-/// horizontal, scaled to about 70 units per edge.
-pub fn stress_layout(order: &[Vec<usize>]) -> Vec<(f64, f64)> {
-    let n = order.len();
-    if n == 1 {
-        return vec![(0.0, 0.0)];
-    }
-    let dist: Vec<Vec<f64>> = (0..n)
-        .map(|s| {
-            let mut d = vec![f64::INFINITY; n];
-            d[s] = 0.0;
-            let mut q = std::collections::VecDeque::from([s]);
-            while let Some(v) = q.pop_front() {
-                for &u in &order[v] {
-                    if d[u].is_infinite() {
-                        d[u] = d[v] + 1.0;
-                        q.push_back(u);
-                    }
-                }
-            }
-            d
-        })
-        .collect();
-    let far = |from: usize, avoid: Option<usize>| {
-        let mut best = (0, -1.0);
-        for i in 0..n {
-            let v = avoid.map_or(dist[from][i], |a| dist[from][i].min(dist[a][i]));
-            if v > best.1 {
-                best = (i, v);
-            }
-        }
-        best.0
-    };
-    // two far ends of the graph, and a vertex far from both: the first guess of the two axes
-    let a = far(0, None);
-    let b = far(a, None);
-    let c = far(a, Some(b));
-    let mut rng = Mulberry32(0x51ed);
-    let mut x: Vec<(f64, f64)> = (0..n).map(|i| (dist[a][i] - dist[b][i] + 0.05 * rng.next(), dist[c][i] + 0.05 * rng.next())).collect();
-    for _ in 0..300 {
-        for i in 0..n {
-            let (mut sx, mut sy, mut sw) = (0.0, 0.0, 0.0);
-            for j in 0..n {
-                if i == j {
-                    continue;
-                }
-                let dij = dist[i][j];
-                let w = 1.0 / (dij * dij);
-                let (dx, dy) = (x[i].0 - x[j].0, x[i].1 - x[j].1);
-                let l = (dx * dx + dy * dy).sqrt().max(1e-6);
-                sx += w * (x[j].0 + dij * dx / l);
-                sy += w * (x[j].1 + dij * dy / l);
-                sw += w;
-            }
-            x[i] = (sx / sw, sy / sw);
-        }
-    }
-    let (mx, my) = (x.iter().map(|p| p.0).sum::<f64>() / n as f64, x.iter().map(|p| p.1).sum::<f64>() / n as f64);
-    let (mut sxx, mut syy, mut sxy) = (0.0, 0.0, 0.0);
-    for &(px, py) in &x {
-        sxx += (px - mx) * (px - mx);
-        syy += (py - my) * (py - my);
-        sxy += (px - mx) * (py - my);
-    }
-    let th = 0.5 * (2.0 * sxy).atan2(sxx - syy);
-    let (co, si) = ((-th).cos(), (-th).sin());
-    // stress units are edge lengths: one unit = 70 drawing units
-    spread(x.iter().map(|&(px, py)| (((px - mx) * co - (py - my) * si) * 70.0, ((px - mx) * si + (py - my) * co) * 70.0)).collect(), MIN_GAP)
-}
-
-/// The least distance between two drawn vertices: below it their circles and the port numbers
-/// between them overlap.
-pub const MIN_GAP: f64 = 64.0;
-
-/// Pushes apart every two vertices drawn closer than `min`, each by half the shortfall, until none are.
-fn spread(mut p: Vec<(f64, f64)>, min: f64) -> Vec<(f64, f64)> {
-    let n = p.len();
-    for _ in 0..200 {
-        let mut moved = false;
-        for i in 0..n {
-            for j in i + 1..n {
-                let (dx, dy) = (p[j].0 - p[i].0, p[j].1 - p[i].1);
-                let d = (dx * dx + dy * dy).sqrt();
-                if d < min - 0.5 {
-                    // two vertices on the same spot part in a direction of their own
-                    let (ux, uy) = if d < 1e-6 { let a = (i * 7 + j) as f64; (a.cos(), a.sin()) } else { (dx / d, dy / d) };
-                    let push = (min - d) / 2.0;
-                    p[i] = (p[i].0 - ux * push, p[i].1 - uy * push);
-                    p[j] = (p[j].0 + ux * push, p[j].1 + uy * push);
-                    moved = true;
-                }
-            }
-        }
-        if !moved {
-            break;
-        }
-    }
-    p
 }

@@ -1,0 +1,15 @@
+[package]
+name = "game-cli"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.78"  # the committed Cargo.lock is format version 4
+description = "The colour-exploration game on the command line (explore): the exact game, walks, one play and a rule's answer, printed as the engine's JSON."
+
+[[bin]]
+name = "explore"
+path = "src/main.rs"
+
+[dependencies]
+game-core = { path = "../game-core" }
+
+# the release profile is the workspace's (../../Cargo.toml)

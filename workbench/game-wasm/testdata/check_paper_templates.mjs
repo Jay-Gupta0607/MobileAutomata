@@ -37,7 +37,7 @@ for (const [name, k] of [['agen6', 6], ['atc3', 3], ['ac4', 4], ['aus5', 5]]) {
   for (let own = 0; own < k; own++) rec(0, maxDeg, own);
   lines.sort();
   const text = lines.join('\n') + '\n';
-  const fixture = join(here, `${name}_rows_deg4.txt`);
+  const fixture = join(here, '..', '..', 'game-core', 'testdata', `${name}_rows_deg4.txt`); // the engine's own test data
   if (process.argv.includes('--write')) { writeFileSync(fixture, text); console.log(`${name}: wrote ${lines.length} rows`); }
   else if (readFileSync(fixture, 'utf8').replace(/\r\n/g, '\n') === text) console.log(`${name}: the page template matches the fixture (${lines.length} rows)`);
   else { bad++; console.error(`${name}: MISMATCH between the page template and the fixture`); }

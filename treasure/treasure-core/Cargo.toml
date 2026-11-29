@@ -1,0 +1,8 @@
+[package]
+name = "treasure-core"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.78"
+description = "The Treasure Hunt simulator: port-labelled graph families, exploration sequences of doubling size and the run, with the layout, the SVG picture and the line protocol both front ends use.  No dependencies."
+
+[dependencies]
