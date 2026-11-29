@@ -5,20 +5,127 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mobile Automata Simulators</title>
 <meta name="description" content="Simulators for mobile automata exploring graphs: the colour-exploration workbench, the DMA pebble simulator and a treasure hunt, in Rust compiled to WebAssembly, embeddable in any page.">
-<style>
+<style data-ui>
+/* The shared look of the index and the three simulators: colours, the top bar with the switcher between the pages,
+   buttons, fields, banners and the run bar under a graph.  build.sh copies this file into the <style data-ui> block of
+   site/index.html and of each simulator page (so that every page stays one file); edit it here, not in the pages. */
 :root{
-  --paper:#f6f5fa; --surface:#ffffff; --ink:#241f45; --soft:#6a6389; --rule:#d9d5e8; --pen:#4f3a9e; --pen-soft:#ebe6fb;
-  --code:#f0eef8;
+  --paper:#f6f5fa; --surface:#ffffff; --ink:#241f45; --soft:#6a6389; --rule:#d9d5e8; --pen:#4f3a9e; --pen-soft:#ebe6fb; --on-pen:#ffffff;
+  --good:#1f7a55; --good-bg:#e3f3eb; --bad:#b42b2b; --bad-bg:#f9e4e4; --warn:#8a6400; --warn-bg:#f7efd6; --code:#f0eef8;
+  --shadow:0 1px 2px rgba(36,31,69,.08);
   --mono:ui-monospace,Menlo,Consolas,monospace; --body:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  color-scheme:light;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --paper:#141126; --surface:#1c1833; --ink:#ece9f7; --soft:#a9a2c6; --rule:#372f5a; --pen:#b39dff; --pen-soft:#2a2350; --code:#221d3d;
+  --paper:#141126; --surface:#1c1833; --ink:#ece9f7; --soft:#a9a2c6; --rule:#372f5a; --pen:#b39dff; --pen-soft:#2a2350; --on-pen:#17112e;
+  --good:#5bcb92; --good-bg:#173226; --bad:#f07070; --bad-bg:#3a1c22; --warn:#e3b341; --warn-bg:#3a3016; --code:#221d3d;
+  --shadow:0 1px 2px rgba(0,0,0,.4);
+  color-scheme:dark;
 }}
-:root[data-theme="dark"]{--paper:#141126; --surface:#1c1833; --ink:#ece9f7; --soft:#a9a2c6; --rule:#372f5a; --pen:#b39dff; --pen-soft:#2a2350; --code:#221d3d}
+:root[data-theme="dark"]{
+  --paper:#141126; --surface:#1c1833; --ink:#ece9f7; --soft:#a9a2c6; --rule:#372f5a; --pen:#b39dff; --pen-soft:#2a2350; --on-pen:#17112e;
+  --good:#5bcb92; --good-bg:#173226; --bad:#f07070; --bad-bg:#3a1c22; --warn:#e3b341; --warn-bg:#3a3016; --code:#221d3d;
+  --shadow:0 1px 2px rgba(0,0,0,.4);
+  color-scheme:dark;
+}
 *{box-sizing:border-box}
-body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.55}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body)}
+
+/* the top bar: the name of the collection, the switcher between the simulators, the engine, the theme */
+.topbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 16px;background:var(--surface);border-bottom:1px solid var(--rule)}
+.topbar .brand{display:inline-flex;align-items:center;gap:8px;color:var(--ink);text-decoration:none;font-weight:650;font-size:15px;white-space:nowrap}
+.topbar .brand svg{flex:none;color:var(--pen)}
+.topbar .brand:hover{color:var(--pen)}
+.switcher{display:flex;gap:2px;padding:3px;background:var(--paper);border:1px solid var(--rule);border-radius:10px;overflow-x:auto;max-width:100%}
+.switcher a{padding:5px 12px;border-radius:7px;color:var(--soft);text-decoration:none;font-size:13.5px;font-weight:550;white-space:nowrap}
+.switcher a:hover{color:var(--ink);background:var(--pen-soft)}
+.switcher a[aria-current="page"]{color:var(--pen);background:var(--surface);box-shadow:var(--shadow),inset 0 0 0 1px var(--rule)}
+.topbar .grow{flex:1}
+.topbar .engine{color:var(--soft);font-size:12px}
+.topbar .theme{width:34px;height:34px;padding:0;font-size:16px;line-height:1}
+@media (max-width:640px){.topbar{padding:8px 10px}.topbar .engine{display:none}.switcher{order:3;flex-basis:100%}.switcher a{flex:1;text-align:center;padding:5px 6px}}
+
+/* controls */
+button,select,input[type=number],input[type=text],textarea{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--rule);border-radius:7px;padding:5px 9px}
+button,a.btn{cursor:pointer}
+a.btn{display:inline-block;font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:7px 12px;text-decoration:none}
+button:hover,a.btn:hover{background:var(--pen-soft)}
+button.primary,a.btn.primary,button[aria-pressed="true"]{background:var(--pen);border-color:var(--pen);color:var(--on-pen)}
+button.primary:hover,a.btn.primary:hover,button[aria-pressed="true"]:hover{background:var(--pen);filter:brightness(1.1)}
+button:disabled{opacity:.45;cursor:default;filter:none}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--pen);outline-offset:2px}
+input[type=range],input[type=checkbox],input[type=radio]{accent-color:var(--pen)}
+kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--rule);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:var(--surface)}
+.mono{font-family:var(--mono);font-size:12.5px}
+.note{color:var(--soft);font-size:12.5px;margin:4px 0}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
+.banner{border-radius:8px;padding:7px 10px;margin:8px 0;font-size:13px}
+.banner.good{background:var(--good-bg);color:var(--good)}
+.banner.bad{background:var(--bad-bg);color:var(--bad)}
+.banner.warn{background:var(--warn-bg);color:var(--warn)}
+.banner.neutral{background:var(--pen-soft);color:var(--ink)}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+/* a simulator: the graph with the run bar under it, and a side panel of sections */
+.side h2,.panel h2{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--soft);font-weight:650;margin:18px 0 8px}
+.side h2:first-child,.panel h2:first-child{margin-top:0}
+.side section + section{border-top:1px solid var(--rule);margin-top:14px;padding-top:2px}
+.runbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px 12px;background:var(--surface);border-top:1px solid var(--rule)}
+.runbar .speed{display:inline-flex;align-items:center;gap:6px;color:var(--soft);font-size:12.5px;margin-left:4px}
+.runbar .speed input{width:90px}
+.runbar .runstatus{margin-left:auto;color:var(--soft);font:12.5px var(--mono);font-variant-numeric:tabular-nums}
+.nocontrols .runbar{display:none}
+details.about{margin:14px 0 0;color:var(--soft);font-size:12.5px}
+details.about summary{cursor:pointer;color:var(--pen);font-size:13px}
+details.about p{margin:6px 0}
+.toast{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:5;max-width:min(560px,calc(100% - 24px));margin:0;box-shadow:var(--shadow)}
+.toast[hidden]{display:none}
+</style>
+<script data-ui>
+// The shared behaviour of the index and the three simulators: the light or dark theme, ?controls=0, and the links
+// between the pages.  build.sh copies this file into the <script data-ui> block of site/index.html and of each
+// simulator page; edit it here, not in the pages.
+(function () {
+  'use strict';
+  const root = document.documentElement, query = new URLSearchParams(location.search), KEY = 'ma-theme';
+  let framed; try { framed = window.self !== window.top; } catch (e) { framed = true; }
+  // ?theme= wins; otherwise the visitor's choice (not in a frame: there the host page decides), otherwise the system's
+  let theme = query.get('theme');
+  if (theme !== 'light' && theme !== 'dark' && !framed) { try { theme = localStorage.getItem(KEY); } catch (e) { theme = null; } }
+  if (theme === 'light' || theme === 'dark') root.dataset.theme = theme;
+  if (query.get('controls') === '0') root.classList.add('nocontrols');
+  const system = matchMedia('(prefers-color-scheme: dark)');
+  const isDark = () => (root.dataset.theme ? root.dataset.theme === 'dark' : system.matches);
+  function wire() {
+    const button = document.querySelector('[data-ui="theme"]');
+    const show = () => {
+      if (!button) return;
+      const next = isDark() ? 'light' : 'dark';
+      button.textContent = isDark() ? '☀' : '☾';
+      button.title = `Switch to the ${next} theme`;
+      button.setAttribute('aria-label', button.title);
+    };
+    if (button) button.addEventListener('click', () => {
+      root.dataset.theme = isDark() ? 'light' : 'dark';
+      try { localStorage.setItem(KEY, root.dataset.theme); } catch (e) { /* not kept: private window or blocked storage */ }
+      show();
+      window.dispatchEvent(new CustomEvent('ma:theme', { detail: root.dataset.theme }));
+    });
+    if (system.addEventListener) system.addEventListener('change', show);
+    show();
+    // opened from disk, a link to a folder shows the folder: point the links between the pages at their index.html
+    if (location.protocol === 'file:') {
+      document.querySelectorAll('a[data-ui="page"]').forEach((a) => { const h = a.getAttribute('href'); if (h.endsWith('/')) a.setAttribute('href', h + 'index.html'); });
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();
+})();
+</script>
+<style>
+/* this page: the introduction, the cards, the embedding playground and the reference (the rest is the shared look above) */
+body{font-size:15px;line-height:1.55}
 .wrap{max-width:1080px;margin:0 auto;padding:0 16px}
-header{padding:40px 0 18px}
+.hero{padding:36px 0 8px}
 h1{font-size:30px;line-height:1.15;margin:0 0 8px;letter-spacing:-.01em;text-wrap:balance}
 .lede{color:var(--soft);max-width:62ch;margin:0}
 h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--soft);margin:40px 0 12px}
@@ -28,17 +135,13 @@ h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--soft
 .card p{margin:0 0 10px;color:var(--ink)}
 .card ul{margin:0 0 14px;padding-left:18px;color:var(--soft);font-size:14px}
 .card .actions{margin-top:auto;display:flex;gap:8px;flex-wrap:wrap}
-a.btn,button{font:inherit;font-size:14px;border:1px solid var(--rule);background:var(--surface);color:var(--ink);border-radius:8px;padding:7px 12px;text-decoration:none;cursor:pointer}
-a.btn.primary,button.primary{background:var(--pen);border-color:var(--pen);color:#fff}
-a.btn:hover,button:hover{background:var(--pen-soft)}
-a.btn.primary:hover,button.primary:hover{filter:brightness(1.1);background:var(--pen)}
-a.btn:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid var(--pen);outline-offset:2px}
-select{font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:6px 8px}
+.card .actions .btn,.card .actions button,.console button{font-size:14px;padding:7px 12px;border-radius:8px}
 .play{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px}
 @media (max-width:860px){.play{grid-template-columns:1fr}}
 #frame{height:560px;background:var(--surface);border:1px solid var(--rule);border-radius:12px;overflow:hidden}
 .console{background:var(--surface);border:1px solid var(--rule);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;min-height:0}
-.console .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.console .row{margin:0}
+.console select{font-size:14px}
 #log{flex:1;min-height:180px;max-height:380px;overflow:auto;margin:0;background:var(--code);border-radius:8px;padding:8px;font:12px/1.45 var(--mono);white-space:pre-wrap;word-break:break-word}
 pre.code{background:var(--code);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;overflow:auto;font:13px/1.5 var(--mono);margin:0}
 table{border-collapse:collapse;width:100%;font-size:14px;background:var(--surface);border:1px solid var(--rule);border-radius:10px;overflow:hidden}
@@ -51,11 +154,21 @@ footer a{color:var(--pen)}
 </style>
 </head>
 <body>
-<div class="wrap">
-<header>
-  <h1>Mobile automata exploring graphs</h1>
-  <p class="lede">Three simulators for agents that explore graphs. In two of them the agents keep no memory beyond what they write on the vertices; in the third, a treasure hunt, the agent follows exploration sequences. Every rule, step and search runs in Rust compiled to WebAssembly. The pages need no server and no libraries, and each one can be embedded in another page and controlled from it.</p>
+<header class="topbar">
+  <a class="brand" href="./" data-ui="page" title="All the simulators"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5 15 7.5 8 15.5Z" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".55"/><circle cx="5" cy="5" r="2.7" fill="currentColor"/><circle cx="15" cy="7.5" r="2.7" fill="currentColor"/><circle cx="8" cy="15.5" r="2.7" fill="currentColor"/></svg>Mobile Automata</a>
+  <nav class="switcher" aria-label="Simulators">
+    <a href="workbench/" data-ui="page">Colour Workbench</a>
+    <a href="dma/" data-ui="page">DMA Exploration</a>
+    <a href="treasure/" data-ui="page">Treasure Hunt</a>
+  </nav>
+  <span class="grow"></span>
+  <button type="button" class="theme" data-ui="theme" aria-label="Switch the theme">◐</button>
 </header>
+<div class="wrap">
+<section class="hero">
+  <h1>Mobile Automata exploring graphs</h1>
+  <p class="lede">Three simulators for agents that explore graphs. In two of them the agents keep no memory beyond what they write on the vertices; in the third, a treasure hunt, the agent follows exploration sequences. Every rule, step and search runs in Rust compiled to WebAssembly. The pages need no server and no libraries, and each one can be embedded in another page and controlled from it.</p>
+</section>
 
 <h2>Systems</h2>
 <div class="cards">
@@ -67,7 +180,7 @@ footer a{color:var(--pen)}
       <li>An exact game that searches every adversarial execution</li>
       <li>The algorithms of the papers: A_TC3, A_C4, A_US5, A_Gen6, A_2x5, A_2x4, A_2x4n</li>
     </ul>
-    <div class="actions"><a class="btn primary" href="workbench/">Open the Workbench</a><button type="button" data-try="workbench">Try it embedded ↓</button></div>
+    <div class="actions"><a class="btn primary" href="workbench/" data-ui="page">Open the Workbench</a><button type="button" data-try="workbench">Try it embedded ↓</button></div>
   </article>
   <article class="card">
     <h3>DMA Graph Exploration</h3>
@@ -77,7 +190,7 @@ footer a{color:var(--pen)}
       <li>Basic and priority walks σ(δ,p,q), with or without pebbles, and every entry of Φ is editable</li>
       <li>A finite or infinite pebble budget, and four termination conditions</li>
     </ul>
-    <div class="actions"><a class="btn primary" href="dma/">Open the DMA simulator</a><button type="button" data-try="dma">Try it embedded ↓</button></div>
+    <div class="actions"><a class="btn primary" href="dma/" data-ui="page">Open the DMA simulator</a><button type="button" data-try="dma">Try it embedded ↓</button></div>
   </article>
   <article class="card">
     <h3>Treasure Hunt</h3>
@@ -87,7 +200,7 @@ footer a{color:var(--pen)}
       <li>The example's short sequences, or seeded random ones of length N² or N³, with shuffled ports if you like</li>
       <li>Click a vertex to move the treasure, and compare the moves with the distance d, e(d) and n</li>
     </ul>
-    <div class="actions"><a class="btn primary" href="treasure/">Open the Treasure Hunt simulator</a><button type="button" data-try="treasure">Try it embedded ↓</button></div>
+    <div class="actions"><a class="btn primary" href="treasure/" data-ui="page">Open the Treasure Hunt simulator</a><button type="button" data-try="treasure">Try it embedded ↓</button></div>
   </article>
 </div>
 
@@ -131,7 +244,7 @@ footer a{color:var(--pen)}
     <tr><td>Treasure</td><td><code>phase</code> / <code>run</code></td><td>— / <code>{max}</code></td><td>moves to the end of the phase, or until the treasure</td></tr>
   </tbody>
 </table></div>
-<p>Common URL parameters: <code>embed=1</code>, <code>autoplay=1</code>, <code>speed</code>, and <code>origin</code> (embed.js sets it to your page's origin, so that messages go only there). DMA: <code>graph</code>, <code>graph.&lt;param&gt;</code>, <code>edges</code>, <code>start</code>, <code>strategy</code>, <code>strategy.&lt;param&gt;</code>, <code>budget</code> (a number or <code>inf</code>), <code>termination</code>, <code>set</code> (repeatable), <code>panel=1</code>, <code>controls=0</code> and <code>theme</code>. Workbench: <code>preset</code>, <code>graph</code>, <code>k</code>, <code>rule</code>, <code>agents</code>, <code>table</code>, <code>tab</code>, <code>panel=0</code> and <code>tools=0</code>. Treasure: <code>graph</code>, <code>graph.&lt;param&gt;</code>, <code>edges</code>, <code>start</code>, <code>treasure</code>, <code>sequence</code>, <code>seed</code>, <code>portseed</code>, <code>panel=1</code>, <code>controls=0</code> and <code>theme</code>.</p>
+<p>Common URL parameters: <code>embed=1</code>, <code>autoplay=1</code>, <code>speed</code>, <code>theme</code> (<code>light</code> or <code>dark</code>), and <code>origin</code> (embed.js sets it to your page's origin, so that messages go only there). DMA: <code>graph</code>, <code>graph.&lt;param&gt;</code>, <code>edges</code>, <code>start</code>, <code>strategy</code>, <code>strategy.&lt;param&gt;</code>, <code>budget</code> (a number or <code>inf</code>), <code>termination</code>, <code>set</code> (repeatable), <code>panel=1</code> and <code>controls=0</code>. Workbench: <code>preset</code>, <code>graph</code>, <code>k</code>, <code>rule</code>, <code>agents</code>, <code>table</code>, <code>tab</code>, <code>panel=0</code> and <code>tools=0</code>. Treasure: <code>graph</code>, <code>graph.&lt;param&gt;</code>, <code>edges</code>, <code>start</code>, <code>treasure</code>, <code>sequence</code>, <code>seed</code>, <code>portseed</code>, <code>panel=1</code> and <code>controls=0</code>.</p>
 
 <footer>Source, build and tests: <a href="https://github.com/drdebmath/MobileAutomata">github.com/drdebmath/MobileAutomata</a>.</footer>
 </div>
@@ -226,7 +339,8 @@ footer a{color:var(--pen)}
     $('#log').textContent = '';
     $('#sys').value = system;
     const d = DEMOS[system];
-    sim = MobileAutomata.embed('#frame', { system, params: d.params });
+    const theme = document.documentElement.dataset.theme;
+    sim = MobileAutomata.embed('#frame', { system, params: theme ? { ...d.params, theme } : d.params });
     sim.ready.then((r) => log(`ready · methods: ${r.methods.join(', ')}`));
     let n = 0; sim.on('update', () => { if (++n % 10 === 1) log(`update #${n}`); });
     $('#buttons').innerHTML = '';
@@ -238,6 +352,7 @@ footer a{color:var(--pen)}
     $('#snippet').textContent = d.snippet;
   }
   $('#sys').addEventListener('change', (e) => show(e.target.value));
+  window.addEventListener('ma:theme', () => show($('#sys').value));
   document.querySelectorAll('[data-try]').forEach((b) => b.addEventListener('click', () => { show(b.dataset.try); $('#playground').scrollIntoView({ behavior: 'smooth' }); }));
   show('dma');
 })();

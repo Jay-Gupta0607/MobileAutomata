@@ -36,7 +36,7 @@ or newer.
   (click; or double-click a vertex).  Keyboard `N E M D S`.  Up to 32
   vertices, degree at most 15.  Import/export as `n start u-v,u-v,...`, the
   `cegis` instance format; presets include the two hand-drawn sketches.
-* **Random graph.** The *random graph* box in the header takes a number of vertices (2 to 32) and a *family*, and *Generate*
+* **Random graph.** The *random graph* box in the tools under the top bar takes a number of vertices (2 to 32) and a *family*, and *Generate*
   (or Enter) replaces the canvas with a new random connected graph of that size and family.  The families are the
   classes the algorithms of the papers are built for, each inside the next, so each algorithm is guaranteed on its
   family and on every family above it (the menu names the first one):
@@ -62,7 +62,7 @@ or newer.
   rows in use are left alone.  A size outside the family's range (a cycle needs 3) is refused with a message and the
   canvas stays as it was.  Replacing the whole graph (this option, a preset, Import) also clears the Analysis tab and
   cancels a search still running, since a result belongs to the graph it was computed for.
-* **Two agents.** The *agents* box in the header chooses one agent or two.  Two agents see each other and run a built-in
+* **Two agents.** The *agents* box in the tools chooses one agent or two.  Two agents see each other and run a built-in
   rule, chosen in the Rules tab: **A_2x5** (the agents take turns, five colours: init, path, neigh, fin, head), **A_2x4**
   (the agents act together, four colours: init, head, path, fin; a colleague's eleven-rule sheet; labelled *communicating*) or
   **A_2x4n** (four colours, the same four; the agents run separate rule lists and each acts alone; labelled *non

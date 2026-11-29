@@ -4,43 +4,132 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Treasure Hunt</title>
-<style>
+<style data-ui>
+/* The shared look of the index and the three simulators: colours, the top bar with the switcher between the pages,
+   buttons, fields, banners and the run bar under a graph.  build.sh copies this file into the <style data-ui> block of
+   site/index.html and of each simulator page (so that every page stays one file); edit it here, not in the pages. */
 :root{
-  --paper:#f6f5fa; --surface:#ffffff; --ink:#241f45; --soft:#6a6389; --rule:#d9d5e8; --pen:#4f3a9e; --pen-soft:#ebe6fb;
-  --good:#1f7a55; --good-bg:#e3f3eb; --bad:#b42b2b; --bad-bg:#f9e4e4; --warn:#8a6400; --warn-bg:#f7efd6;
-  --node:#ffffff; --edge:#b9b3d1; --port:#c26a0a; --agent:#e04e67; --root:#2faf9b; --treasure:#e0a21a; --walk:#7c66d6; --seen:#ebe6fb;
+  --paper:#f6f5fa; --surface:#ffffff; --ink:#241f45; --soft:#6a6389; --rule:#d9d5e8; --pen:#4f3a9e; --pen-soft:#ebe6fb; --on-pen:#ffffff;
+  --good:#1f7a55; --good-bg:#e3f3eb; --bad:#b42b2b; --bad-bg:#f9e4e4; --warn:#8a6400; --warn-bg:#f7efd6; --code:#f0eef8;
+  --shadow:0 1px 2px rgba(36,31,69,.08);
   --mono:ui-monospace,Menlo,Consolas,monospace; --body:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  color-scheme:light;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --paper:#141126; --surface:#1c1833; --ink:#ece9f7; --soft:#a9a2c6; --rule:#372f5a; --pen:#b39dff; --pen-soft:#2a2350;
-  --good:#5bcb92; --good-bg:#173226; --bad:#f07070; --bad-bg:#3a1c22; --warn:#e3b341; --warn-bg:#3a3016;
-  --node:#1c1833; --edge:#4a4170; --port:#f0a24a; --treasure:#f4c04e; --walk:#9d87f0; --seen:#2a2350;
+  --paper:#141126; --surface:#1c1833; --ink:#ece9f7; --soft:#a9a2c6; --rule:#372f5a; --pen:#b39dff; --pen-soft:#2a2350; --on-pen:#17112e;
+  --good:#5bcb92; --good-bg:#173226; --bad:#f07070; --bad-bg:#3a1c22; --warn:#e3b341; --warn-bg:#3a3016; --code:#221d3d;
+  --shadow:0 1px 2px rgba(0,0,0,.4);
+  color-scheme:dark;
 }}
 :root[data-theme="dark"]{
-  --paper:#141126; --surface:#1c1833; --ink:#ece9f7; --soft:#a9a2c6; --rule:#372f5a; --pen:#b39dff; --pen-soft:#2a2350;
-  --good:#5bcb92; --good-bg:#173226; --bad:#f07070; --bad-bg:#3a1c22; --warn:#e3b341; --warn-bg:#3a3016;
-  --node:#1c1833; --edge:#4a4170; --port:#f0a24a; --treasure:#f4c04e; --walk:#9d87f0; --seen:#2a2350;
+  --paper:#141126; --surface:#1c1833; --ink:#ece9f7; --soft:#a9a2c6; --rule:#372f5a; --pen:#b39dff; --pen-soft:#2a2350; --on-pen:#17112e;
+  --good:#5bcb92; --good-bg:#173226; --bad:#f07070; --bad-bg:#3a1c22; --warn:#e3b341; --warn-bg:#3a3016; --code:#221d3d;
+  --shadow:0 1px 2px rgba(0,0,0,.4);
+  color-scheme:dark;
 }
 *{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body)}
+
+/* the top bar: the name of the collection, the switcher between the simulators, the engine, the theme */
+.topbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 16px;background:var(--surface);border-bottom:1px solid var(--rule)}
+.topbar .brand{display:inline-flex;align-items:center;gap:8px;color:var(--ink);text-decoration:none;font-weight:650;font-size:15px;white-space:nowrap}
+.topbar .brand svg{flex:none;color:var(--pen)}
+.topbar .brand:hover{color:var(--pen)}
+.switcher{display:flex;gap:2px;padding:3px;background:var(--paper);border:1px solid var(--rule);border-radius:10px;overflow-x:auto;max-width:100%}
+.switcher a{padding:5px 12px;border-radius:7px;color:var(--soft);text-decoration:none;font-size:13.5px;font-weight:550;white-space:nowrap}
+.switcher a:hover{color:var(--ink);background:var(--pen-soft)}
+.switcher a[aria-current="page"]{color:var(--pen);background:var(--surface);box-shadow:var(--shadow),inset 0 0 0 1px var(--rule)}
+.topbar .grow{flex:1}
+.topbar .engine{color:var(--soft);font-size:12px}
+.topbar .theme{width:34px;height:34px;padding:0;font-size:16px;line-height:1}
+@media (max-width:640px){.topbar{padding:8px 10px}.topbar .engine{display:none}.switcher{order:3;flex-basis:100%}.switcher a{flex:1;text-align:center;padding:5px 6px}}
+
+/* controls */
+button,select,input[type=number],input[type=text],textarea{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--rule);border-radius:7px;padding:5px 9px}
+button,a.btn{cursor:pointer}
+a.btn{display:inline-block;font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:7px 12px;text-decoration:none}
+button:hover,a.btn:hover{background:var(--pen-soft)}
+button.primary,a.btn.primary,button[aria-pressed="true"]{background:var(--pen);border-color:var(--pen);color:var(--on-pen)}
+button.primary:hover,a.btn.primary:hover,button[aria-pressed="true"]:hover{background:var(--pen);filter:brightness(1.1)}
+button:disabled{opacity:.45;cursor:default;filter:none}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--pen);outline-offset:2px}
+input[type=range],input[type=checkbox],input[type=radio]{accent-color:var(--pen)}
+kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--rule);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:var(--surface)}
+.mono{font-family:var(--mono);font-size:12.5px}
+.note{color:var(--soft);font-size:12.5px;margin:4px 0}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
+.banner{border-radius:8px;padding:7px 10px;margin:8px 0;font-size:13px}
+.banner.good{background:var(--good-bg);color:var(--good)}
+.banner.bad{background:var(--bad-bg);color:var(--bad)}
+.banner.warn{background:var(--warn-bg);color:var(--warn)}
+.banner.neutral{background:var(--pen-soft);color:var(--ink)}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+/* a simulator: the graph with the run bar under it, and a side panel of sections */
+.side h2,.panel h2{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--soft);font-weight:650;margin:18px 0 8px}
+.side h2:first-child,.panel h2:first-child{margin-top:0}
+.side section + section{border-top:1px solid var(--rule);margin-top:14px;padding-top:2px}
+.runbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px 12px;background:var(--surface);border-top:1px solid var(--rule)}
+.runbar .speed{display:inline-flex;align-items:center;gap:6px;color:var(--soft);font-size:12.5px;margin-left:4px}
+.runbar .speed input{width:90px}
+.runbar .runstatus{margin-left:auto;color:var(--soft);font:12.5px var(--mono);font-variant-numeric:tabular-nums}
+.nocontrols .runbar{display:none}
+details.about{margin:14px 0 0;color:var(--soft);font-size:12.5px}
+details.about summary{cursor:pointer;color:var(--pen);font-size:13px}
+details.about p{margin:6px 0}
+.toast{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:5;max-width:min(560px,calc(100% - 24px));margin:0;box-shadow:var(--shadow)}
+.toast[hidden]{display:none}
+</style>
+<script data-ui>
+// The shared behaviour of the index and the three simulators: the light or dark theme, ?controls=0, and the links
+// between the pages.  build.sh copies this file into the <script data-ui> block of site/index.html and of each
+// simulator page; edit it here, not in the pages.
+(function () {
+  'use strict';
+  const root = document.documentElement, query = new URLSearchParams(location.search), KEY = 'ma-theme';
+  let framed; try { framed = window.self !== window.top; } catch (e) { framed = true; }
+  // ?theme= wins; otherwise the visitor's choice (not in a frame: there the host page decides), otherwise the system's
+  let theme = query.get('theme');
+  if (theme !== 'light' && theme !== 'dark' && !framed) { try { theme = localStorage.getItem(KEY); } catch (e) { theme = null; } }
+  if (theme === 'light' || theme === 'dark') root.dataset.theme = theme;
+  if (query.get('controls') === '0') root.classList.add('nocontrols');
+  const system = matchMedia('(prefers-color-scheme: dark)');
+  const isDark = () => (root.dataset.theme ? root.dataset.theme === 'dark' : system.matches);
+  function wire() {
+    const button = document.querySelector('[data-ui="theme"]');
+    const show = () => {
+      if (!button) return;
+      const next = isDark() ? 'light' : 'dark';
+      button.textContent = isDark() ? '☀' : '☾';
+      button.title = `Switch to the ${next} theme`;
+      button.setAttribute('aria-label', button.title);
+    };
+    if (button) button.addEventListener('click', () => {
+      root.dataset.theme = isDark() ? 'light' : 'dark';
+      try { localStorage.setItem(KEY, root.dataset.theme); } catch (e) { /* not kept: private window or blocked storage */ }
+      show();
+      window.dispatchEvent(new CustomEvent('ma:theme', { detail: root.dataset.theme }));
+    });
+    if (system.addEventListener) system.addEventListener('change', show);
+    show();
+    // opened from disk, a link to a folder shows the folder: point the links between the pages at their index.html
+    if (location.protocol === 'file:') {
+      document.querySelectorAll('a[data-ui="page"]').forEach((a) => { const h = a.getAttribute('href'); if (h.endsWith('/')) a.setAttribute('href', h + 'index.html'); });
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();
+})();
+</script>
+<style>
+/* this page: the colours of the picture, the side panel and the stage (the rest is the shared look above) */
+:root{--node:#ffffff; --edge:#b9b3d1; --port:#c26a0a; --agent:#e04e67; --root:#2faf9b; --treasure:#e0a21a; --walk:#7c66d6; --seen:#ebe6fb}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--node:#1c1833; --edge:#4a4170; --port:#f0a24a; --treasure:#f4c04e; --walk:#9d87f0; --seen:#2a2350}}
+:root[data-theme="dark"]{--node:#1c1833; --edge:#4a4170; --port:#f0a24a; --treasure:#f4c04e; --walk:#9d87f0; --seen:#2a2350}
 html,body{height:100%}
-body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body);font-size:14px;line-height:1.4;display:flex;flex-direction:column}
-header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 16px;border-bottom:1px solid var(--rule);background:var(--surface)}
-header h1{font-size:17px;margin:0;font-weight:600}
-header a.home{color:var(--soft);text-decoration:none;font-size:12.5px}
-header a.home:hover{color:var(--pen)}
-#wasm-status{color:var(--soft);font-size:12px}
-button,select,input[type=number],input[type=text],textarea{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--rule);border-radius:7px;padding:5px 8px}
-button{cursor:pointer}
-button:hover{background:var(--pen-soft)}
-button.primary{background:var(--pen);border-color:var(--pen);color:#fff}
-button:disabled{opacity:.45;cursor:default}
-button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--pen);outline-offset:2px}
+body{font-size:14px;line-height:1.4;display:flex;flex-direction:column}
 main{flex:1;display:grid;grid-template-columns:330px minmax(0,1fr);min-height:0}
-@media (max-width:820px){main{grid-template-columns:1fr}#stage{min-height:60vh}}
-aside{border-right:1px solid var(--rule);background:var(--surface);overflow:auto;padding:12px 14px}
-@media (max-width:820px){aside{border-right:0;border-bottom:1px solid var(--rule);order:2}}
-aside h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--soft);margin:16px 0 6px}
-aside h2:first-child{margin-top:0}
+aside{border-right:1px solid var(--rule);background:var(--surface);overflow:auto;padding:14px}
+@media (max-width:820px){aside{border-right:0;border-top:1px solid var(--rule);order:2}}
 .field[hidden]{display:none}
 .field{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:5px 0}
 .field span{color:var(--soft);font-size:12.5px}
@@ -49,13 +138,6 @@ aside h2:first-child{margin-top:0}
 .field.block > span{display:block;margin-bottom:4px}
 .field.block[hidden]{display:none}
 .field textarea{width:100%;min-height:70px;font-family:var(--mono);font-size:12px;resize:vertical}
-.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
-.note{color:var(--soft);font-size:12.5px;margin:4px 0}
-.mono{font-family:var(--mono);font-size:12.5px}
-.banner{border-radius:8px;padding:7px 10px;margin:8px 0;font-size:13px}
-.banner.warn{background:var(--warn-bg);color:var(--warn)}
-.banner.bad{background:var(--bad-bg);color:var(--bad)}
-.banner.good{background:var(--good-bg);color:var(--good)}
 dl.status{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0;font-size:13px}
 dl.status dt{color:var(--soft)}
 dl.status dd{margin:0;font-family:var(--mono);font-size:12.5px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
@@ -64,15 +146,16 @@ dl.status b{color:var(--pen)}
 .phases span{font:12px var(--mono);padding:1px 7px;border:1px solid var(--rule);border-radius:999px;color:var(--soft)}
 .phases span.cur{color:var(--ink);border-color:var(--pen)}
 .phases span.hit{color:var(--good);border-color:var(--good)}
-#stage{position:relative;min-height:360px;overflow:hidden;background:var(--paper)}
+#stage{display:flex;flex-direction:column;min-height:360px;min-width:0;background:var(--paper)}
+.view{position:relative;flex:1;min-height:0;overflow:hidden}
 #canvas{position:absolute;inset:0;touch-action:none;cursor:grab}
 #canvas.dragging{cursor:grabbing}
 #canvas svg{width:100%;height:100%;display:block}
 #legend{position:absolute;right:12px;top:10px;display:flex;gap:10px;flex-wrap:wrap;font-size:12px;background:var(--surface);border:1px solid var(--rule);border-radius:7px;padding:5px 9px;max-width:calc(100% - 24px)}
 #legend i{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-2px;margin-right:4px;border:2px solid var(--edge);background:var(--node)}
-#viewhint{position:absolute;left:12px;bottom:10px;font-size:12px;color:var(--soft)}
-#bar{position:absolute;left:10px;bottom:10px;display:none;gap:6px;align-items:center;flex-wrap:wrap;background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:5px 7px;max-width:calc(100% - 20px)}
-#bar .mono{color:var(--soft)}
+#viewhint{position:absolute;left:12px;bottom:8px;font-size:12px;color:var(--soft)}
+/* a narrow window: the picture with its run bar above, the panel below, each taking its share of the height */
+@media (max-width:820px){main{grid-template-columns:1fr;grid-template-rows:minmax(0,56fr) minmax(0,44fr)}#stage{min-height:0}#canvas{top:44px;bottom:24px}}
 /* the picture (drawn by the Rust engine) */
 .th-graph .edge{stroke:var(--edge);stroke-width:2.5}
 .th-graph .edge.walk{stroke:var(--walk);stroke-width:4;stroke-opacity:.55}
@@ -90,81 +173,95 @@ dl.status b{color:var(--pen)}
 .th-graph .node.agent text{fill:#fff}
 .th-graph .star{fill:var(--treasure);pointer-events:none}
 .th-graph .tag{fill:var(--ink);font:italic 600 15px var(--body);text-anchor:middle;dominant-baseline:central;pointer-events:none;paint-order:stroke;stroke:var(--paper);stroke-width:3px}
-/* embedded (?embed=1): the side panel goes (unless ?panel=1), a compact bar stays (unless ?controls=0) */
-body.embed header{display:none}
-body.embed main{grid-template-columns:1fr}
+/* embedded (?embed=1): the side panel goes (unless ?panel=1), the run bar stays (unless ?controls=0) */
+body.embed .topbar{display:none}
+body.embed main{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr)}
 body.embed aside{display:none}
 body.embed.panel main{grid-template-columns:300px minmax(0,1fr)}
 body.embed.panel aside{display:block}
-body.embed #bar{display:flex}
-body.embed.panel #bar,body.embed.nocontrols #bar{display:none}
 body.embed #viewhint{display:none}
+body.embed .runbar{padding:6px 8px}
 </style>
 </head>
 <body>
-<header>
-  <a class="home" href="../" title="All simulators">← simulators</a>
-  <h1>Treasure Hunt</h1>
-  <span id="wasm-status">loading engine…</span>
+<header class="topbar">
+  <a class="brand" href="../" data-ui="page" title="All the simulators"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5 15 7.5 8 15.5Z" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".55"/><circle cx="5" cy="5" r="2.7" fill="currentColor"/><circle cx="15" cy="7.5" r="2.7" fill="currentColor"/><circle cx="8" cy="15.5" r="2.7" fill="currentColor"/></svg>Mobile Automata</a>
+  <nav class="switcher" aria-label="Simulators">
+    <a href="../workbench/" data-ui="page">Colour Workbench</a>
+    <a href="../dma/" data-ui="page">DMA Exploration</a>
+    <a href="../treasure/" data-ui="page" aria-current="page">Treasure Hunt</a>
+  </nav>
+  <h1 class="sr-only">Treasure Hunt</h1>
+  <span class="grow"></span>
+  <span class="engine" id="wasm-status" role="status">loading engine…</span>
+  <button type="button" class="theme" data-ui="theme" aria-label="Switch the theme">◐</button>
 </header>
 <main>
-  <aside>
-    <h2>Graph</h2>
-    <label class="field"><span>Type</span><select id="graph-type"></select></label>
-    <div id="graph-params"></div>
-    <label class="field block" id="edges-field" hidden><span>Edges: <span class="mono">u-v,…</span> (ports in list order), <span class="mono">u.pu-v.pv,…</span> (your ports), optionally after <span class="mono">n start</span></span><textarea id="edges" spellcheck="false" placeholder="8 0 0-1,0-2,1-3,1-4,3-5,4-5,2-6,6-7,7-5">8 0 0-1,0-2,1-3,1-4,3-5,4-5,2-6,6-7,7-5</textarea></label>
-    <div class="row"><button type="button" id="b-build" class="primary">Build graph</button></div>
-    <div id="graph-msg"></div>
+  <aside class="side" aria-label="Graph, sequences and status">
+    <section>
+      <h2>Graph</h2>
+      <label class="field"><span>Type</span><select id="graph-type"></select></label>
+      <div id="graph-params"></div>
+      <label class="field block" id="edges-field" hidden><span>Edges: <span class="mono">u-v,…</span> (ports in list order), <span class="mono">u.pu-v.pv,…</span> (your ports), optionally after <span class="mono">n start</span></span><textarea id="edges" spellcheck="false" placeholder="8 0 0-1,0-2,1-3,1-4,3-5,4-5,2-6,6-7,7-5">8 0 0-1,0-2,1-3,1-4,3-5,4-5,2-6,6-7,7-5</textarea></label>
+      <div class="row"><button type="button" id="b-build" class="primary">Build graph</button></div>
+    </section>
 
-    <h2>Start and treasure</h2>
-    <label class="field"><span>Click a vertex to place</span><select id="place"><option value="treasure">the treasure v*</option><option value="start">the start s</option></select></label>
-    <label class="field"><span>Start s</span><input type="number" id="start" min="0" value="0"></label>
-    <label class="field"><span>Treasure v*</span><input type="number" id="treasure" min="0" value="0"></label>
+    <section>
+      <h2>Start and treasure</h2>
+      <label class="field"><span>Click a vertex to place</span><select id="place"><option value="treasure">the treasure v*</option><option value="start">the start s</option></select></label>
+      <label class="field"><span>Start s</span><input type="number" id="start" min="0" value="0"></label>
+      <label class="field"><span>Treasure v*</span><input type="number" id="treasure" min="0" value="0"></label>
+    </section>
 
-    <h2>Ports</h2>
-    <div class="row"><button type="button" id="b-shuffle">Shuffle</button><button type="button" id="b-unshuffle">Default</button><span class="note" id="port-note"></span></div>
-    <p class="note">Ports are numbered 0 … d − 1 at each vertex, and the two ends of an edge need not agree. The adversary may number them any way, which is what Shuffle tries.</p>
+    <section>
+      <h2>Ports</h2>
+      <div class="row"><button type="button" id="b-shuffle" title="Number the ports at random (a new seed each time)">Shuffle</button><button type="button" id="b-unshuffle" title="Back to the family's ports">Default</button><span class="note" id="port-note"></span></div>
+      <p class="note">Ports are numbered 0 … d − 1 at each vertex, and the two ends of an edge need not agree. The adversary may number them any way, which is what Shuffle tries.</p>
+    </section>
 
-    <h2>Exploration sequences</h2>
-    <label class="field"><span>Sequences</span><select id="sequence"></select></label>
-    <label class="field"><span>Seed</span><input type="number" id="seed" min="1" value="1"></label>
-    <p class="note" id="seq-note"></p>
+    <section>
+      <h2>Exploration sequences</h2>
+      <label class="field"><span>Sequences</span><select id="sequence"></select></label>
+      <label class="field"><span>Seed</span><input type="number" id="seed" min="1" value="1"></label>
+      <p class="note" id="seq-note"></p>
+    </section>
 
-    <h2>Run</h2>
-    <div class="row">
-      <button type="button" id="b-step" class="primary">Step</button>
-      <button type="button" id="b-play">▶ Play</button>
-      <button type="button" id="b-phase" title="Run to the end of this phase">Phase ⇥</button>
-      <button type="button" id="b-run" title="Run until the agent stands on the treasure">Run to treasure</button>
-      <button type="button" id="b-reset">⟲ Reset</button>
-    </div>
-    <label class="field"><span>Speed</span><input type="range" id="speed" min="1" max="10" value="4"></label>
-
-    <h2>Live status</h2>
-    <dl class="status">
-      <dt>Phase</dt><dd id="s-phase">–</dd>
-      <dt>Sequence</dt><dd id="s-seq">–</dd>
-      <dt>Last move</dt><dd id="s-move">–</dd>
-      <dt>Moves</dt><dd id="s-moves">–</dd>
-      <dt>Distance d</dt><dd id="s-d">–</dd>
-      <dt title="edges with an endpoint at distance less than d from s">e(d)</dt><dd id="s-ed">–</dd>
-      <dt>Graph</dt><dd id="s-nm">–</dd>
-    </dl>
-    <div class="phases" id="phases" aria-label="moves in each phase"></div>
-    <div id="result"></div>
-    <p class="note">In the phases <span class="mono">N = 1, 2, 4, 8, …</span> the agent follows the exploration sequence for size <span class="mono">N</span> from where it stands: entering a vertex by port <span class="mono">p</span>, with term <span class="mono">x</span> it leaves by port <span class="mono">(p + x) mod d</span>, and it stops on the treasure (Ta-Shma and Zwick). At the start it acts as if it had entered by port 0. Once <span class="mono">N ≥ n</span> a universal exploration sequence visits every vertex; real ones are far too long to run, so the random sequences here stand in for them without that guarantee. The engine (graphs, sequences, run, layout and picture) is Rust compiled to WebAssembly.</p>
+    <section>
+      <h2>Live status</h2>
+      <dl class="status">
+        <dt>Phase</dt><dd id="s-phase">–</dd>
+        <dt>Sequence</dt><dd id="s-seq">–</dd>
+        <dt>Last move</dt><dd id="s-move">–</dd>
+        <dt>Moves</dt><dd id="s-moves">–</dd>
+        <dt>Distance d</dt><dd id="s-d">–</dd>
+        <dt title="edges with an endpoint at distance less than d from s">e(d)</dt><dd id="s-ed">–</dd>
+        <dt>Graph</dt><dd id="s-nm">–</dd>
+      </dl>
+      <div class="phases" id="phases" aria-label="moves in each phase"></div>
+      <div id="result" role="status"></div>
+      <details class="about"><summary>How the agent searches</summary>
+        <p>In the phases <span class="mono">N = 1, 2, 4, 8, …</span> the agent follows the exploration sequence for size <span class="mono">N</span> from where it stands: entering a vertex by port <span class="mono">p</span>, with term <span class="mono">x</span> it leaves by port <span class="mono">(p + x) mod d</span>, and it stops on the treasure (Ta-Shma and Zwick). At the start it acts as if it had entered by port 0.</p>
+        <p>Once <span class="mono">N ≥ n</span> a universal exploration sequence visits every vertex; real ones are far too long to run, so the random sequences here stand in for them without that guarantee.</p>
+        <p>Keys: <kbd>→</kbd> one move, <kbd>Space</kbd> play or pause, <kbd>R</kbd> reset. The engine (graphs, sequences, run, layout and picture) is Rust compiled to WebAssembly.</p>
+      </details>
+    </section>
   </aside>
   <div id="stage">
-    <div id="canvas" aria-label="graph"></div>
-    <div id="legend"><span><i style="background:var(--agent);border-color:var(--agent)"></i>agent</span><span><i style="border-color:var(--root)"></i>start s</span><span><i style="border-color:var(--treasure)"></i>treasure v*</span><span><i style="background:var(--seen)"></i>this phase</span></div>
-    <div id="bar">
-      <button type="button" id="e-step" class="primary">Step</button>
-      <button type="button" id="e-play">▶ Play</button>
-      <button type="button" id="e-phase" title="Run to the end of this phase">⇥</button>
-      <button type="button" id="e-reset">⟲</button>
-      <span class="mono" id="e-status"></span>
+    <div class="view">
+      <div id="canvas" aria-label="graph"></div>
+      <div id="legend"><span><i style="background:var(--agent);border-color:var(--agent)"></i>agent</span><span><i style="border-color:var(--root)"></i>start s</span><span><i style="border-color:var(--treasure)"></i>treasure v*</span><span><i style="background:var(--seen)"></i>this phase</span></div>
+      <div id="msg" class="banner bad toast" role="alert" hidden></div>
+      <div id="viewhint">click a vertex to move the treasure · scroll to zoom · drag to pan · double-click to fit</div>
     </div>
-    <div id="viewhint">click a vertex to move the treasure · scroll to zoom · drag to pan · double-click to fit</div>
+    <div class="runbar" role="group" aria-label="Run">
+      <button type="button" id="b-step" class="primary" title="One move (→)">Step</button>
+      <button type="button" id="b-play" title="Move on a timer (Space)">▶ Play</button>
+      <button type="button" id="b-phase" title="Run to the end of this phase">Phase ⇥</button>
+      <button type="button" id="b-run" title="Run until the agent stands on the treasure">Run to treasure</button>
+      <button type="button" id="b-reset" title="Back to the start (R)">⟲ Reset</button>
+      <label class="speed">speed <input type="range" id="speed" min="1" max="10" value="4"></label>
+      <span class="runstatus" id="run-status"></span>
+    </div>
   </div>
 </main>
 
@@ -180,8 +277,14 @@ const EMBED = URLP.has('embed') ? URLP.get('embed') !== '0' : IN_FRAME;
 const FRAME_ORIGIN = URLP.get('origin') || '*';
 if (EMBED) document.body.classList.add('embed');
 if (URLP.get('panel') === '1') document.body.classList.add('panel');
-if (URLP.get('controls') === '0') document.body.classList.add('nocontrols');
-if (URLP.get('theme') === 'dark' || URLP.get('theme') === 'light') document.documentElement.dataset.theme = URLP.get('theme');
+// (theme= and controls=0 are the shared script's, at the top of the page)
+// an error: a banner over the picture until the next action that works (or a few seconds)
+let msgTimer = null;
+function say(text) {
+  const el = $('#msg'); el.textContent = text; el.hidden = false;
+  clearTimeout(msgTimer); msgTimer = setTimeout(() => { el.hidden = true; }, 8000);
+}
+const unsay = () => { clearTimeout(msgTimer); $('#msg').hidden = true; };
 
 // ------------------------------------------------------------ engine (wasm)
 async function wasmBytes() {
@@ -234,7 +337,7 @@ let snap = null, graph = null, view = null;
 const nameOf = (v) => (graph && graph.names ? graph.names[v] : String(v));
 function apply(r, { fit = false } = {}) {
   must(r);
-  $('#graph-msg').innerHTML = '';   // whatever worked clears the last error
+  unsay();   // whatever worked clears the last error
   if (r.graph) { graph = r.graph; if (fit) view = null; }
   snap = r; render(); frameUpdate();
   return r;
@@ -265,8 +368,8 @@ function render() {
     res = `<div class="banner good">${res}</div>`;
   } else if (st.stopped) res = `<div class="banner bad">Stopped after ${fmt(st.moves)} moves without finding the treasure.</div>`;
   $('#result').innerHTML = res;
-  $('#e-status').textContent = st.found ? `found in phase N = ${st.foundPhase} after ${fmt(st.moves)} moves` : `phase N = ${st.N} · ${fmt(st.moves)} moves · d = ${st.d}, n = ${st.n}`;
-  for (const id of ['#b-step', '#b-play', '#b-phase', '#b-run', '#e-step', '#e-play', '#e-phase']) $(id).disabled = st.found || st.stopped;
+  $('#run-status').textContent = st.found ? `found in phase N = ${st.foundPhase} after ${fmt(st.moves)} moves` : `phase N = ${st.N} · ${fmt(st.moves)} moves · d = ${st.d}, n = ${st.n}`;
+  for (const id of ['#b-step', '#b-play', '#b-phase', '#b-run']) $(id).disabled = st.found || st.stopped;
   if (st.found || st.stopped) stopPlay();
   $('#start').value = st.start; $('#treasure').value = st.treasure;
   $('#start').max = $('#treasure').max = st.n - 1;
@@ -295,7 +398,7 @@ function build(o) {
     if (el) el.value = v === undefined || v === '' || !Number.isFinite(+v) ? p.default : Math.min(p.max, Math.max(p.min, Math.round(+v)));
   }
   if (o.edges) $('#edges').value = o.edges;
-  $('#graph-msg').innerHTML = '';
+  unsay();
   return r;
 }
 const step = (count = 1) => apply(call(request('step', { count })));
@@ -314,22 +417,22 @@ function startPlay() {
     if (due < 1) return; tickAt += due * playMs();
     try { step(due); } catch (err) { stopPlay(); }
   }, Math.max(16, playMs() / 2));
-  for (const id of ['#b-play', '#e-play']) $(id).textContent = '❚❚ Pause';
+  $('#b-play').textContent = '❚❚ Pause';
   frameUpdate();
 }
 function stopPlay() {
   if (timer) { clearInterval(timer); timer = null; frameUpdate(); }
-  for (const id of ['#b-play', '#e-play']) $(id).textContent = '▶ Play';
+  $('#b-play').textContent = '▶ Play';
 }
 const togglePlay = () => (timer ? stopPlay() : startPlay());
 $('#speed').addEventListener('input', () => { if (timer) { stopPlay(); startPlay(); } });
 
-// an error shows under the graph form until the next action that works; the start, treasure and seed
-// fields go back to the values in use
+// an error shows over the picture until the next action that works; the start, treasure and seed fields go back
+// to the values in use
 const tryIt = (fn) => {
-  try { fn(); $('#graph-msg').innerHTML = ''; }
+  try { fn(); unsay(); }
   catch (err) {
-    const m = String(err.message); $('#graph-msg').innerHTML = `<div class="banner bad">${esc(m.charAt(0).toUpperCase() + m.slice(1))}.</div>`;
+    const m = String(err.message); say(`${m.charAt(0).toUpperCase() + m.slice(1)}.`);
     if (snap) render();
   }
 };
@@ -340,14 +443,17 @@ $('#sequence').addEventListener('change', () => { stopPlay(); apply(call(request
 $('#seed').addEventListener('change', () => tryIt(() => { stopPlay(); apply(call(request('sequence', { seed: seedField() }))); }));
 $('#start').addEventListener('change', () => tryIt(() => place({ start: $('#start').value })));
 $('#treasure').addEventListener('change', () => tryIt(() => place({ treasure: $('#treasure').value })));
-for (const id of ['#b-step', '#e-step']) $(id).addEventListener('click', () => { stopPlay(); step(1); });
-for (const id of ['#b-play', '#e-play']) $(id).addEventListener('click', togglePlay);
-for (const id of ['#b-phase', '#e-phase']) $(id).addEventListener('click', () => { stopPlay(); apply(call('cmd phase')); });
-for (const id of ['#b-reset', '#e-reset']) $(id).addEventListener('click', reset);
+$('#b-step').addEventListener('click', () => { stopPlay(); step(1); });
+$('#b-play').addEventListener('click', togglePlay);
+$('#b-phase').addEventListener('click', () => { stopPlay(); apply(call('cmd phase')); });
+$('#b-reset').addEventListener('click', reset);
 $('#b-run').addEventListener('click', () => { stopPlay(); apply(call('cmd run')); });
+// keys: → one move, Space play or pause, R reset; not while typing in a field, not with a modifier (Ctrl+R reloads),
+// and Space or Enter on a focused button is that button's own
 document.addEventListener('keydown', (e) => {
-  if (['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(e.target.tagName)) return;
-  if (e.key === 'ArrowRight') { stopPlay(); step(1); } else if (e.key === ' ') { e.preventDefault(); togglePlay(); } else if (e.key === 'r') reset();
+  if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, select, textarea, summary')) return;
+  if ((e.key === ' ' || e.key === 'Enter') && e.target.closest('button, a')) return;
+  if (e.key === 'ArrowRight') { stopPlay(); step(1); } else if (e.key === ' ') { e.preventDefault(); togglePlay(); } else if (e.key === 'r' || e.key === 'R') reset();
 });
 
 // ------------------------------------------------------------ zoom, pan, and clicking a vertex
@@ -434,7 +540,7 @@ for (const [k, v] of URLP) {
   if (k.startsWith('graph.')) first.params[k.slice(6)] = v;
   else if (['graph', 'edges', 'start', 'treasure', 'sequence', 'seed', 'portseed'].includes(k)) first[k] = v;
 }
-try { build(first); } catch (err) { build({ graph: 'example' }); $('#graph-msg').innerHTML = `<div class="banner bad">URL: ${esc(err.message)}</div>`; }
+try { build(first); } catch (err) { build({ graph: 'example' }); say('URL: ' + err.message); }
 if (URLP.get('speed')) $('#speed').value = URLP.get('speed');
 if (URLP.get('autoplay') === '1') startPlay();
 framePost({ type: 'ma:event', system: 'treasure', event: 'ready', data: { methods: Object.keys(METHODS), state: frameState() } });

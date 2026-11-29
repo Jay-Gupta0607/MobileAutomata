@@ -4,30 +4,130 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Colour Exploration Workbench</title>
-<style>
+<style data-ui>
+/* The shared look of the index and the three simulators: colours, the top bar with the switcher between the pages,
+   buttons, fields, banners and the run bar under a graph.  build.sh copies this file into the <style data-ui> block of
+   site/index.html and of each simulator page (so that every page stays one file); edit it here, not in the pages. */
 :root{
-  --paper:#f6f5fa; --surface:#ffffff; --ink:#241f45; --soft:#6a6389; --rule:#d9d5e8; --pen:#4f3a9e; --pen-soft:#ebe6fb;
-  --good:#1f7a55; --good-bg:#e3f3eb; --bad:#b42b2b; --bad-bg:#f9e4e4; --warn:#8a6400; --warn-bg:#f7efd6;
-  --c0:#ffffff; --c1:#f4b63e; --c2:#2faf9b; --c3:#e04e67; --c4:#3d74e6; --c5:#8e5ad6; --cred:#e5484d; --cgreen:#3aa655;
+  --paper:#f6f5fa; --surface:#ffffff; --ink:#241f45; --soft:#6a6389; --rule:#d9d5e8; --pen:#4f3a9e; --pen-soft:#ebe6fb; --on-pen:#ffffff;
+  --good:#1f7a55; --good-bg:#e3f3eb; --bad:#b42b2b; --bad-bg:#f9e4e4; --warn:#8a6400; --warn-bg:#f7efd6; --code:#f0eef8;
+  --shadow:0 1px 2px rgba(36,31,69,.08);
   --mono:ui-monospace,Menlo,Consolas,monospace; --body:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  color-scheme:light;
 }
-@media (prefers-color-scheme: dark){:root{
-  --paper:#141126; --surface:#1c1833; --ink:#ece9f7; --soft:#a9a2c6; --rule:#372f5a; --pen:#b39dff; --pen-soft:#2a2350;
-  --good:#5bcb92; --good-bg:#173226; --bad:#f07070; --bad-bg:#3a1c22; --warn:#e3b341; --warn-bg:#3a3016;
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --paper:#141126; --surface:#1c1833; --ink:#ece9f7; --soft:#a9a2c6; --rule:#372f5a; --pen:#b39dff; --pen-soft:#2a2350; --on-pen:#17112e;
+  --good:#5bcb92; --good-bg:#173226; --bad:#f07070; --bad-bg:#3a1c22; --warn:#e3b341; --warn-bg:#3a3016; --code:#221d3d;
+  --shadow:0 1px 2px rgba(0,0,0,.4);
+  color-scheme:dark;
 }}
+:root[data-theme="dark"]{
+  --paper:#141126; --surface:#1c1833; --ink:#ece9f7; --soft:#a9a2c6; --rule:#372f5a; --pen:#b39dff; --pen-soft:#2a2350; --on-pen:#17112e;
+  --good:#5bcb92; --good-bg:#173226; --bad:#f07070; --bad-bg:#3a1c22; --warn:#e3b341; --warn-bg:#3a3016; --code:#221d3d;
+  --shadow:0 1px 2px rgba(0,0,0,.4);
+  color-scheme:dark;
+}
 *{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body)}
+
+/* the top bar: the name of the collection, the switcher between the simulators, the engine, the theme */
+.topbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 16px;background:var(--surface);border-bottom:1px solid var(--rule)}
+.topbar .brand{display:inline-flex;align-items:center;gap:8px;color:var(--ink);text-decoration:none;font-weight:650;font-size:15px;white-space:nowrap}
+.topbar .brand svg{flex:none;color:var(--pen)}
+.topbar .brand:hover{color:var(--pen)}
+.switcher{display:flex;gap:2px;padding:3px;background:var(--paper);border:1px solid var(--rule);border-radius:10px;overflow-x:auto;max-width:100%}
+.switcher a{padding:5px 12px;border-radius:7px;color:var(--soft);text-decoration:none;font-size:13.5px;font-weight:550;white-space:nowrap}
+.switcher a:hover{color:var(--ink);background:var(--pen-soft)}
+.switcher a[aria-current="page"]{color:var(--pen);background:var(--surface);box-shadow:var(--shadow),inset 0 0 0 1px var(--rule)}
+.topbar .grow{flex:1}
+.topbar .engine{color:var(--soft);font-size:12px}
+.topbar .theme{width:34px;height:34px;padding:0;font-size:16px;line-height:1}
+@media (max-width:640px){.topbar{padding:8px 10px}.topbar .engine{display:none}.switcher{order:3;flex-basis:100%}.switcher a{flex:1;text-align:center;padding:5px 6px}}
+
+/* controls */
+button,select,input[type=number],input[type=text],textarea{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--rule);border-radius:7px;padding:5px 9px}
+button,a.btn{cursor:pointer}
+a.btn{display:inline-block;font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:7px 12px;text-decoration:none}
+button:hover,a.btn:hover{background:var(--pen-soft)}
+button.primary,a.btn.primary,button[aria-pressed="true"]{background:var(--pen);border-color:var(--pen);color:var(--on-pen)}
+button.primary:hover,a.btn.primary:hover,button[aria-pressed="true"]:hover{background:var(--pen);filter:brightness(1.1)}
+button:disabled{opacity:.45;cursor:default;filter:none}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--pen);outline-offset:2px}
+input[type=range],input[type=checkbox],input[type=radio]{accent-color:var(--pen)}
+kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--rule);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:var(--surface)}
+.mono{font-family:var(--mono);font-size:12.5px}
+.note{color:var(--soft);font-size:12.5px;margin:4px 0}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
+.banner{border-radius:8px;padding:7px 10px;margin:8px 0;font-size:13px}
+.banner.good{background:var(--good-bg);color:var(--good)}
+.banner.bad{background:var(--bad-bg);color:var(--bad)}
+.banner.warn{background:var(--warn-bg);color:var(--warn)}
+.banner.neutral{background:var(--pen-soft);color:var(--ink)}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+/* a simulator: the graph with the run bar under it, and a side panel of sections */
+.side h2,.panel h2{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--soft);font-weight:650;margin:18px 0 8px}
+.side h2:first-child,.panel h2:first-child{margin-top:0}
+.side section + section{border-top:1px solid var(--rule);margin-top:14px;padding-top:2px}
+.runbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px 12px;background:var(--surface);border-top:1px solid var(--rule)}
+.runbar .speed{display:inline-flex;align-items:center;gap:6px;color:var(--soft);font-size:12.5px;margin-left:4px}
+.runbar .speed input{width:90px}
+.runbar .runstatus{margin-left:auto;color:var(--soft);font:12.5px var(--mono);font-variant-numeric:tabular-nums}
+.nocontrols .runbar{display:none}
+details.about{margin:14px 0 0;color:var(--soft);font-size:12.5px}
+details.about summary{cursor:pointer;color:var(--pen);font-size:13px}
+details.about p{margin:6px 0}
+.toast{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:5;max-width:min(560px,calc(100% - 24px));margin:0;box-shadow:var(--shadow)}
+.toast[hidden]{display:none}
+</style>
+<script data-ui>
+// The shared behaviour of the index and the three simulators: the light or dark theme, ?controls=0, and the links
+// between the pages.  build.sh copies this file into the <script data-ui> block of site/index.html and of each
+// simulator page; edit it here, not in the pages.
+(function () {
+  'use strict';
+  const root = document.documentElement, query = new URLSearchParams(location.search), KEY = 'ma-theme';
+  let framed; try { framed = window.self !== window.top; } catch (e) { framed = true; }
+  // ?theme= wins; otherwise the visitor's choice (not in a frame: there the host page decides), otherwise the system's
+  let theme = query.get('theme');
+  if (theme !== 'light' && theme !== 'dark' && !framed) { try { theme = localStorage.getItem(KEY); } catch (e) { theme = null; } }
+  if (theme === 'light' || theme === 'dark') root.dataset.theme = theme;
+  if (query.get('controls') === '0') root.classList.add('nocontrols');
+  const system = matchMedia('(prefers-color-scheme: dark)');
+  const isDark = () => (root.dataset.theme ? root.dataset.theme === 'dark' : system.matches);
+  function wire() {
+    const button = document.querySelector('[data-ui="theme"]');
+    const show = () => {
+      if (!button) return;
+      const next = isDark() ? 'light' : 'dark';
+      button.textContent = isDark() ? '☀' : '☾';
+      button.title = `Switch to the ${next} theme`;
+      button.setAttribute('aria-label', button.title);
+    };
+    if (button) button.addEventListener('click', () => {
+      root.dataset.theme = isDark() ? 'light' : 'dark';
+      try { localStorage.setItem(KEY, root.dataset.theme); } catch (e) { /* not kept: private window or blocked storage */ }
+      show();
+      window.dispatchEvent(new CustomEvent('ma:theme', { detail: root.dataset.theme }));
+    });
+    if (system.addEventListener) system.addEventListener('change', show);
+    show();
+    // opened from disk, a link to a folder shows the folder: point the links between the pages at their index.html
+    if (location.protocol === 'file:') {
+      document.querySelectorAll('a[data-ui="page"]').forEach((a) => { const h = a.getAttribute('href'); if (h.endsWith('/')) a.setAttribute('href', h + 'index.html'); });
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();
+})();
+</script>
+<style>
+/* this page: the colours of the rules, the tools, the canvas and the tabs (the rest is the shared look above) */
+:root{--c0:#ffffff; --c1:#f4b63e; --c2:#2faf9b; --c3:#e04e67; --c4:#3d74e6; --c5:#8e5ad6; --cred:#e5484d; --cgreen:#3aa655}
 html,body{height:100%}
-body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body);font-size:14px;line-height:1.4;display:flex;flex-direction:column}
-header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:10px 16px;border-bottom:1px solid var(--rule);background:var(--surface)}
-header h1{font-size:17px;margin:0 12px 0 0;font-weight:600;letter-spacing:.01em}
+body{font-size:14px;line-height:1.4;display:flex;flex-direction:column}
+.toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:8px 16px;border-bottom:1px solid var(--rule);background:var(--surface)}
 .group{display:flex;align-items:center;gap:6px}
 .group label{color:var(--soft);font-size:12.5px}
-button,select,input[type=text],input[type=number],textarea{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--rule);border-radius:7px;padding:6px 9px}
-button{cursor:pointer}
-button:hover{background:var(--pen-soft)}
-button[aria-pressed="true"],button.primary{background:var(--pen);border-color:var(--pen);color:#fff}
-button:disabled{opacity:.45;cursor:default}
-button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--pen);outline-offset:2px}
 main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:0;min-height:0}
 @media (max-width:980px){main{grid-template-columns:1fr}}
 #stage{position:relative;background:var(--paper);min-height:420px}
@@ -39,19 +139,12 @@ aside{border-left:1px solid var(--rule);background:var(--surface);display:flex;f
 @media (max-width:980px){aside{border-left:0;border-top:1px solid var(--rule)}}
 .tabs{display:flex;border-bottom:1px solid var(--rule)}
 .tabs button{flex:1;border:0;border-radius:0;background:transparent;padding:10px 6px;font-weight:600;color:var(--soft)}
+.tabs button:hover{color:var(--ink);background:var(--pen-soft)}
 .tabs button[aria-selected="true"]{color:var(--pen);box-shadow:inset 0 -2px 0 var(--pen);background:transparent}
 .panel{display:none;padding:12px 14px;overflow:auto;flex:1}
 .panel.active{display:block}
-.panel h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--soft);margin:14px 0 6px}
-.panel h2:first-child{margin-top:0}
-.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
-.mono{font-family:var(--mono);font-size:12.5px}
-.note{color:var(--soft);font-size:12.5px;margin:4px 0}
-.banner{border-radius:8px;padding:8px 10px;margin:8px 0;font-size:13px}
-.banner.good{background:var(--good-bg);color:var(--good)}
-.banner.bad{background:var(--bad-bg);color:var(--bad)}
-.banner.warn{background:var(--warn-bg);color:var(--warn)}
-.banner.neutral{background:var(--pen-soft);color:var(--ink)}
+/* the play controls stay in sight while the ledger scrolls */
+.playbar{position:sticky;top:-12px;z-index:1;background:var(--surface);margin:-12px -14px 6px;padding:10px 14px;border-bottom:1px solid var(--rule)}
 .pills{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 .pill{border:1px solid var(--rule);border-radius:999px;padding:2px 10px;font-size:12px;background:var(--surface);color:var(--ink)}
 .pill b{font-weight:600}
@@ -74,21 +167,28 @@ textarea{width:100%;min-height:90px;font-family:var(--mono);font-size:12px}
 @keyframes pulse{0%,100%{opacity:.35}50%{opacity:.85}}
 @media (prefers-reduced-motion:reduce){.node.option .halo{animation:none;opacity:.7}}
 .footer{padding:8px 16px;border-top:1px solid var(--rule);color:var(--soft);font-size:12px;background:var(--surface)}
-kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--rule);border-radius:4px;padding:0 4px}
-header a.home{color:var(--soft);text-decoration:none;font-size:12.5px}
-header a.home:hover{color:var(--pen)}
-/* embedded in an iframe (?embed=1): no title, no footer; ?panel=0 drops the side panel, ?tools=0 the header */
-body.embed header h1,body.embed header a.home,body.embed .footer{display:none}
-body.embed header{padding:6px 10px}
+/* embedded in an iframe (?embed=1): no top bar, no footer; ?panel=0 drops the side panel, ?tools=0 the tools */
+body.embed .topbar,body.embed .footer{display:none}
+body.embed .toolbar{padding:6px 10px}
 body.nopanel main{grid-template-columns:1fr}
 body.nopanel aside{display:none}
-body.notools header{display:none}
+body.notools .toolbar{display:none}
 </style>
 </head>
 <body>
-<header>
-  <a class="home" href="../" title="All simulators">← simulators</a>
-  <h1>Colour Exploration Workbench</h1>
+<header class="topbar">
+  <a class="brand" href="../" data-ui="page" title="All the simulators"><svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5 15 7.5 8 15.5Z" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".55"/><circle cx="5" cy="5" r="2.7" fill="currentColor"/><circle cx="15" cy="7.5" r="2.7" fill="currentColor"/><circle cx="8" cy="15.5" r="2.7" fill="currentColor"/></svg>Mobile Automata</a>
+  <nav class="switcher" aria-label="Simulators">
+    <a href="../workbench/" data-ui="page" aria-current="page">Colour Workbench</a>
+    <a href="../dma/" data-ui="page">DMA Exploration</a>
+    <a href="../treasure/" data-ui="page">Treasure Hunt</a>
+  </nav>
+  <h1 class="sr-only">Colour Exploration Workbench</h1>
+  <span class="grow"></span>
+  <span class="engine" id="wasm-status" role="status">loading engine…</span>
+  <button type="button" class="theme" data-ui="theme" aria-label="Switch the theme">◐</button>
+</header>
+<div class="toolbar" role="group" aria-label="Graph and rule">
   <div class="group" role="group" aria-label="Drawing mode">
     <button type="button" data-mode="node" aria-pressed="true" title="Click empty space to add a vertex (N)">Add vertex</button>
     <button type="button" data-mode="edge" aria-pressed="false" title="Click two vertices to join them (E)">Add edge</button>
@@ -101,8 +201,7 @@ body.notools header{display:none}
   <div class="group"><label for="preset">preset</label><select id="preset"><option value="">choose…</option><option value="sketch1">Sketch I</option><option value="sketch2">Sketch II</option><option value="paw">paw + pendant</option><option value="c4p">C4 with two pendants</option><option value="ladder4">ladder L4 with corner pendants</option><option value="agen6path" title="Selects the rule A_Gen6 and six colours">A_Gen6 · path</option><option value="agen6triangle" title="Selects the rule A_Gen6 and six colours">A_Gen6 · triangle</option><option value="agen6tree" title="Selects the rule A_Gen6 and six colours">A_Gen6 · tree</option><option value="agen6sketch1" title="Selects the rule A_Gen6 and six colours">A_Gen6 · Sketch I</option><option value="atc3cycle" title="Selects the rule A_TC3 and three colours">A_TC3 · 5-cycle</option><option value="atc3tree" title="Selects the rule A_TC3 and three colours">A_TC3 · binary tree</option><option value="ac4fig2a" title="Selects the rule A_C4 and four colours">A_C4 · bridge + 4-cycle</option><option value="ac4fig2b" title="Selects the rule A_C4 and four colours">A_C4 · K3,2</option><option value="aus5k4" title="Selects the rule A_US5 and five colours">A_US5 · K4</option><option value="aus5k4tail" title="Selects the rule A_US5 and five colours">A_US5 · K4 with a tail</option><option value="a2path" title="Selects two agents, the rule A_2x5 and five colours">A_2x5 · two agents · path</option><option value="a2diamond" title="Selects two agents, the rule A_2x5 and five colours">A_2x5 · two agents · diamond</option><option value="a2k4" title="Selects two agents, the rule A_2x5 and five colours">A_2x5 · two agents · K4</option><option value="a2sketch1" title="Selects two agents, the rule A_2x5 and five colours">A_2x5 · two agents · Sketch I</option><option value="a4path" title="Selects two agents, the rule A_2x4 (communicating) and four colours">A_2x4 communicating · two agents · path</option><option value="a4rich" title="Selects two agents, the rule A_2x4 (communicating) and four colours">A_2x4 communicating · two agents · triangle with two leaves</option><option value="a4diamond" title="Selects two agents, the rule A_2x4 (communicating) and four colours">A_2x4 communicating · two agents · diamond</option><option value="a4wheel" title="Selects two agents, the rule A_2x4 (communicating) and four colours">A_2x4 communicating · two agents · wheel</option><option value="a4npath" title="Selects two agents, the rule A_2x4n (non communicating) and four colours">A_2x4n non communicating · two agents · path</option><option value="a4ntri" title="Selects two agents, the rule A_2x4n (non communicating) and four colours">A_2x4n non communicating · two agents · triangle</option><option value="a4ntail" title="Selects two agents, the rule A_2x4n (non communicating) and four colours">A_2x4n non communicating · two agents · triangle with a pendant</option><option value="a4ndiamond" title="Selects two agents, the rule A_2x4n (non communicating) and four colours">A_2x4n non communicating · two agents · diamond</option><option value="a4nwheel" title="Selects two agents, the rule A_2x4n (non communicating) and four colours">A_2x4n non communicating · two agents · wheel</option><option value="clear">empty canvas</option></select></div>
   <div class="group" style="flex-wrap:wrap"><label for="rn">random graph</label><input type="number" id="rn" value="10" min="2" max="32" step="1" style="width:64px" title="How many vertices: 2 to 32"><select id="rfam" aria-label="family of graph" style="max-width:200px" title="Which family of graph to generate. In brackets: the first algorithm of the papers that is guaranteed to explore it; the algorithms with more colours (A_TC3, A_C4, A_US5, A_Gen6) are guaranteed too."><option value="any" selected>any connected graph (A_Gen6)</option><option value="ktf">clique / triangle-free blocks (A_US5)</option><option value="cb">cycle / K(p,q) blocks (A_C4)</option><option value="cactus">cactus (A_C4)</option><option value="tree">tree (A_TC3)</option><option value="cycle">simple cycle (A_TC3)</option></select><button type="button" id="b-random" title="Replace the canvas with a new random graph of this family and size">Generate</button></div>
   <div class="group"><button type="button" id="b-import-graph">Import / export graph</button></div>
-  <div class="group small" id="wasm-status">loading engine…</div>
-</header>
+</div>
 
 <main>
   <div id="stage">
@@ -118,12 +217,12 @@ body.notools header{display:none}
     </div>
 
     <section class="panel active" id="panel-play">
-      <div class="row">
+      <div class="row playbar" role="group" aria-label="Play">
         <button type="button" id="b-reset" title="Back to the start position">⟲ Reset</button>
-        <button type="button" id="b-step" class="primary" title="One step; you choose when several neighbours carry the target colour">Step</button>
-        <button type="button" id="b-auto" title="One step, the automatic adversary choosing">Auto step</button>
-        <button type="button" id="b-play" title="Keep auto-stepping">▶ Play</button>
-        <label class="small" for="speed">speed</label><input type="range" id="speed" min="1" max="10" value="5" style="width:80px">
+        <button type="button" id="b-step" class="primary" title="One step; you choose when several neighbours carry the target colour (→)">Step</button>
+        <button type="button" id="b-auto" title="One step, the automatic adversary choosing (A)">Auto step</button>
+        <button type="button" id="b-play" title="Keep auto-stepping (Space)">▶ Play</button>
+        <label class="sr-only" for="speed">speed</label><input type="range" id="speed" min="1" max="10" value="5" style="width:72px" title="Speed of Play">
       </div>
       <div id="playstatus"></div>
       <h2>Ledger</h2>
@@ -1530,7 +1629,7 @@ svg.addEventListener('pointerup', () => { if (state.drag) { if (state.drag.moved
 svg.addEventListener('dblclick', (evt) => { const nodeEl = evt.target.closest('.node'); if (nodeEl) { state.start = +nodeEl.dataset.i; resetPlay(); save(); render(); } });
 
 // ------------------------------------------------------------ controls
-document.querySelectorAll('header [data-mode]').forEach((b) => b.addEventListener('click', () => { state.mode = b.dataset.mode; state.edgeFrom = null; document.querySelectorAll('header [data-mode]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); render(); }));
+document.querySelectorAll('.toolbar [data-mode]').forEach((b) => b.addEventListener('click', () => { state.mode = b.dataset.mode; state.edgeFrom = null; document.querySelectorAll('.toolbar [data-mode]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); render(); }));
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
 $('#k').addEventListener('change', (e) => { const rule = state.def, dropped = chooseColours(+e.target.value); if (dropped) flash(`${dropped} table rows used colours beyond the new palette and were removed.`); if (state.def !== rule) forgetAnalysis(); save(); resetPlay(); render(); });
 $('#preset').addEventListener('change', (e) => { const v = e.target.value; e.target.value = ''; if (v) applyPreset(v); });
@@ -1593,10 +1692,13 @@ $('#speed').addEventListener('input', () => { if (state.playing) tickerSend(play
 $('#b-exact').addEventListener('click', () => analyse('exact'));
 $('#b-walks').addEventListener('click', () => analyse('walks'));
 $('#b-cancel').addEventListener('click', () => cancelAnalysis('<div class="banner neutral">Cancelled.</div>'));
+// keys: not while typing in a field or in the graph dialog, not with a modifier (Ctrl+E, Ctrl+D... are the
+// browser's), and Space or Enter on a focused button is that button's own
 document.addEventListener('keydown', (e) => {
-  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) || $('#graphdialog').open) return;
+  if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, select, textarea, summary') || $('#graphdialog').open) return;
+  if ((e.key === ' ' || e.key === 'Enter') && e.target.closest('button, a')) return;
   const modes = { n: 'node', e: 'edge', m: 'move', d: 'delete', s: 'start' };
-  if (modes[e.key]) { document.querySelector(`header [data-mode="${modes[e.key]}"]`).click(); }
+  if (modes[e.key]) { document.querySelector(`.toolbar [data-mode="${modes[e.key]}"]`).click(); }
   else if (e.key === 'ArrowRight') { stopPlay(); stepOnce(false); render(); }
   else if (e.key === 'a') { stopPlay(); stepOnce(true); render(); }
   else if (e.key === ' ') { e.preventDefault(); togglePlay(); }

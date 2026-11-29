@@ -58,7 +58,7 @@ Each simulator page is a single file with its engine inlined, so it opens straig
 
 | To | Needs | Run (from the repository root) |
 |---|---|---|
-| rebuild the engines and all of `docs/` | Rust 1.78+, `rustup target add wasm32-unknown-unknown`, `sh`, `python3` | `sh build.sh` |
+| rebuild the engines and all of `docs/` | Rust 1.78+, `rustup target add wasm32-unknown-unknown`, `sh`, `python3` | `sh build.sh` (it also copies the shared look, `site/ui.css` and `site/ui.js`, into every page) |
 | run the Rust tests of the simulators and the tools | Rust | `cargo test` |
 | run the page and WebAssembly checks | Node 18+ | `node dma/dma-wasm/testdata/check_dma_wasm.mjs`, `node treasure/treasure-wasm/testdata/check_treasure_wasm.mjs`, and from `workbench/game-wasm`: `node testdata/check_page_play.mjs`, `check_page_logic.mjs`, `check_wasm_parity.mjs`, `check_paper_templates.mjs` |
 | run a simulator from the command line | Rust | `cargo run -p treasure-cli --bin treasure -- --help`, `cargo run -p dma-cli --bin dma -- --help`, `cargo run -p game-cli --bin explore -- --help` |
@@ -66,6 +66,12 @@ Each simulator page is a single file with its engine inlined, so it opens straig
 
 The repository is one Cargo workspace (`Cargo.toml`) of the nine crates above, with one `Cargo.lock` and one
 `target/`.
+
+The four pages share one look: the colours (light and dark), the top bar with the switcher between the simulators and
+the theme button, the buttons, fields and banners, and the run bar under the graph.  It is written once, in
+[`site/ui.css`](site/ui.css) and [`site/ui.js`](site/ui.js); `sh build.sh` copies it into the `<style data-ui>` and
+`<script data-ui>` blocks of `site/index.html` and of each `<system>/site/index.html`, so every page stays one file.
+Edit those two files, not the blocks.
 
 ## Embedding
 
@@ -123,13 +129,15 @@ the visitor's saved workbench (`localStorage`).  `origin=<host origin>` limits b
 
 URL parameters:
 
+* **All:** `theme=light` or `theme=dark` (otherwise the visitor's choice, or the system's; an embedded page follows
+  only `theme` and the system).
 * **DMA:** `graph`, `graph.<param>`, `edges`, `start`, `strategy`, `strategy.<param>`, `budget` (a number or `inf`),
-  `termination`, `set` (repeatable), `panel=1` (keeps the side panel), `controls=0` (hides the compact bar), `theme`,
+  `termination`, `set` (repeatable), `panel=1` (keeps the side panel), `controls=0` (hides the run bar),
   `autoplay=1` and `speed`.
 * **Workbench:** `preset`, `graph`, `k`, `rule`, `agents`, `table`, `tab`, `panel=0` (hides the side panel), `tools=0`
-  (hides the header), `autoplay=1` and `speed`.
-* **Treasure:** `graph`, `graph.<param>`, `edges`, `start`, `treasure`, `sequence`, `seed`, `portseed`, `panel=1`, `controls=0`,
-  `theme`, `autoplay=1` and `speed`.
+  (hides the tools under the top bar), `autoplay=1` and `speed`.
+* **Treasure:** `graph`, `graph.<param>`, `edges`, `start`, `treasure`, `sequence`, `seed`, `portseed`, `panel=1`,
+  `controls=0` (hides the run bar), `autoplay=1` and `speed`.
 
 ## Hosting
 

@@ -1,0 +1,74 @@
+/* The shared look of the index and the three simulators: colours, the top bar with the switcher between the pages,
+   buttons, fields, banners and the run bar under a graph.  build.sh copies this file into the <style data-ui> block of
+   site/index.html and of each simulator page (so that every page stays one file); edit it here, not in the pages. */
+:root{
+  --paper:#f6f5fa; --surface:#ffffff; --ink:#241f45; --soft:#6a6389; --rule:#d9d5e8; --pen:#4f3a9e; --pen-soft:#ebe6fb; --on-pen:#ffffff;
+  --good:#1f7a55; --good-bg:#e3f3eb; --bad:#b42b2b; --bad-bg:#f9e4e4; --warn:#8a6400; --warn-bg:#f7efd6; --code:#f0eef8;
+  --shadow:0 1px 2px rgba(36,31,69,.08);
+  --mono:ui-monospace,Menlo,Consolas,monospace; --body:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --paper:#141126; --surface:#1c1833; --ink:#ece9f7; --soft:#a9a2c6; --rule:#372f5a; --pen:#b39dff; --pen-soft:#2a2350; --on-pen:#17112e;
+  --good:#5bcb92; --good-bg:#173226; --bad:#f07070; --bad-bg:#3a1c22; --warn:#e3b341; --warn-bg:#3a3016; --code:#221d3d;
+  --shadow:0 1px 2px rgba(0,0,0,.4);
+  color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --paper:#141126; --surface:#1c1833; --ink:#ece9f7; --soft:#a9a2c6; --rule:#372f5a; --pen:#b39dff; --pen-soft:#2a2350; --on-pen:#17112e;
+  --good:#5bcb92; --good-bg:#173226; --bad:#f07070; --bad-bg:#3a1c22; --warn:#e3b341; --warn-bg:#3a3016; --code:#221d3d;
+  --shadow:0 1px 2px rgba(0,0,0,.4);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body)}
+
+/* the top bar: the name of the collection, the switcher between the simulators, the engine, the theme */
+.topbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 16px;background:var(--surface);border-bottom:1px solid var(--rule)}
+.topbar .brand{display:inline-flex;align-items:center;gap:8px;color:var(--ink);text-decoration:none;font-weight:650;font-size:15px;white-space:nowrap}
+.topbar .brand svg{flex:none;color:var(--pen)}
+.topbar .brand:hover{color:var(--pen)}
+.switcher{display:flex;gap:2px;padding:3px;background:var(--paper);border:1px solid var(--rule);border-radius:10px;overflow-x:auto;max-width:100%}
+.switcher a{padding:5px 12px;border-radius:7px;color:var(--soft);text-decoration:none;font-size:13.5px;font-weight:550;white-space:nowrap}
+.switcher a:hover{color:var(--ink);background:var(--pen-soft)}
+.switcher a[aria-current="page"]{color:var(--pen);background:var(--surface);box-shadow:var(--shadow),inset 0 0 0 1px var(--rule)}
+.topbar .grow{flex:1}
+.topbar .engine{color:var(--soft);font-size:12px}
+.topbar .theme{width:34px;height:34px;padding:0;font-size:16px;line-height:1}
+@media (max-width:640px){.topbar{padding:8px 10px}.topbar .engine{display:none}.switcher{order:3;flex-basis:100%}.switcher a{flex:1;text-align:center;padding:5px 6px}}
+
+/* controls */
+button,select,input[type=number],input[type=text],textarea{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--rule);border-radius:7px;padding:5px 9px}
+button,a.btn{cursor:pointer}
+a.btn{display:inline-block;font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:7px 12px;text-decoration:none}
+button:hover,a.btn:hover{background:var(--pen-soft)}
+button.primary,a.btn.primary,button[aria-pressed="true"]{background:var(--pen);border-color:var(--pen);color:var(--on-pen)}
+button.primary:hover,a.btn.primary:hover,button[aria-pressed="true"]:hover{background:var(--pen);filter:brightness(1.1)}
+button:disabled{opacity:.45;cursor:default;filter:none}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid var(--pen);outline-offset:2px}
+input[type=range],input[type=checkbox],input[type=radio]{accent-color:var(--pen)}
+kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--rule);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:var(--surface)}
+.mono{font-family:var(--mono);font-size:12.5px}
+.note{color:var(--soft);font-size:12.5px;margin:4px 0}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
+.banner{border-radius:8px;padding:7px 10px;margin:8px 0;font-size:13px}
+.banner.good{background:var(--good-bg);color:var(--good)}
+.banner.bad{background:var(--bad-bg);color:var(--bad)}
+.banner.warn{background:var(--warn-bg);color:var(--warn)}
+.banner.neutral{background:var(--pen-soft);color:var(--ink)}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+/* a simulator: the graph with the run bar under it, and a side panel of sections */
+.side h2,.panel h2{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--soft);font-weight:650;margin:18px 0 8px}
+.side h2:first-child,.panel h2:first-child{margin-top:0}
+.side section + section{border-top:1px solid var(--rule);margin-top:14px;padding-top:2px}
+.runbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px 12px;background:var(--surface);border-top:1px solid var(--rule)}
+.runbar .speed{display:inline-flex;align-items:center;gap:6px;color:var(--soft);font-size:12.5px;margin-left:4px}
+.runbar .speed input{width:90px}
+.runbar .runstatus{margin-left:auto;color:var(--soft);font:12.5px var(--mono);font-variant-numeric:tabular-nums}
+.nocontrols .runbar{display:none}
+details.about{margin:14px 0 0;color:var(--soft);font-size:12.5px}
+details.about summary{cursor:pointer;color:var(--pen);font-size:13px}
+details.about p{margin:6px 0}
+.toast{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:5;max-width:min(560px,calc(100% - 24px));margin:0;box-shadow:var(--shadow)}
+.toast[hidden]{display:none}
