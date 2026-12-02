@@ -4,133 +4,331 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Colour Exploration Workbench</title>
+<script data-theme-init>
+(() => {
+  try {
+    const q = new URLSearchParams(location.search).get("theme");
+    if (q === "light" || q === "dark") { document.documentElement.dataset.theme = q; return; }
+    const t = localStorage.getItem("cew-theme");
+    if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+  } catch {}
+})();
+</script>
 <style>
-:root{
-  --paper:#f6f5fa; --surface:#ffffff; --ink:#241f45; --soft:#6a6389; --rule:#d9d5e8; --pen:#4f3a9e; --pen-soft:#ebe6fb;
-  --good:#1f7a55; --good-bg:#e3f3eb; --bad:#b42b2b; --bad-bg:#f9e4e4; --warn:#8a6400; --warn-bg:#f7efd6;
-  --c0:#ffffff; --c1:#f4b63e; --c2:#2faf9b; --c3:#e04e67; --c4:#3d74e6; --c5:#8e5ad6; --cred:#e5484d; --cgreen:#3aa655;
-  --mono:ui-monospace,Menlo,Consolas,monospace; --body:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+/*@kit:tokens.css*/
+/*@kit:chrome.css*/
+/* Colour Exploration Workbench palette mapped strictly to kit tokens */
+:root {
+  --c0: var(--surface-solid);
+  --c1: var(--light-4);
+  --c2: var(--light-6);
+  --c3: var(--light-8);
+  --c4: var(--light-1);
+  --c5: var(--light-5);
+  --cred: var(--light-2);
+  --cgreen: var(--light-3);
 }
-@media (prefers-color-scheme: dark){:root{
-  --paper:#141126; --surface:#1c1833; --ink:#ece9f7; --soft:#a9a2c6; --rule:#372f5a; --pen:#b39dff; --pen-soft:#2a2350;
-  --good:#5bcb92; --good-bg:#173226; --bad:#f07070; --bad-bg:#3a1c22; --warn:#e3b341; --warn-bg:#3a3016;
-}}
-*{box-sizing:border-box}
-html,body{height:100%}
-body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body);font-size:14px;line-height:1.4;display:flex;flex-direction:column}
-header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:10px 16px;border-bottom:1px solid var(--rule);background:var(--surface)}
-header h1{font-size:17px;margin:0 12px 0 0;font-weight:600;letter-spacing:.01em}
-.group{display:flex;align-items:center;gap:6px}
-.group label{color:var(--soft);font-size:12.5px}
-button,select,input[type=text],input[type=number],textarea{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--rule);border-radius:7px;padding:6px 9px}
-button{cursor:pointer}
-button:hover{background:var(--pen-soft)}
-button[aria-pressed="true"],button.primary{background:var(--pen);border-color:var(--pen);color:#fff}
-button:disabled{opacity:.45;cursor:default}
-button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--pen);outline-offset:2px}
-main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:0;min-height:0}
-@media (max-width:980px){main{grid-template-columns:1fr}}
-#stage{position:relative;background:var(--paper);min-height:420px}
-#stage svg{width:100%;height:100%;display:block;touch-action:none}
-#hint{position:absolute;left:12px;bottom:10px;font-size:12.5px;color:var(--soft);background:var(--surface);border:1px solid var(--rule);border-radius:7px;padding:5px 9px;max-width:70%}
-#legend{position:absolute;right:12px;top:10px;display:flex;gap:8px;flex-wrap:wrap;font-size:12px;background:var(--surface);border:1px solid var(--rule);border-radius:7px;padding:5px 9px}
-.sw{display:inline-block;width:12px;height:12px;border-radius:50%;border:1.5px solid var(--ink);vertical-align:-2px;margin-right:3px}
-aside{border-left:1px solid var(--rule);background:var(--surface);display:flex;flex-direction:column;min-height:0}
-@media (max-width:980px){aside{border-left:0;border-top:1px solid var(--rule)}}
-.tabs{display:flex;border-bottom:1px solid var(--rule)}
-.tabs button{flex:1;border:0;border-radius:0;background:transparent;padding:10px 6px;font-weight:600;color:var(--soft)}
-.tabs button[aria-selected="true"]{color:var(--pen);box-shadow:inset 0 -2px 0 var(--pen);background:transparent}
-.panel{display:none;padding:12px 14px;overflow:auto;flex:1}
-.panel.active{display:block}
-.panel h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--soft);margin:14px 0 6px}
-.panel h2:first-child{margin-top:0}
-.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
-.mono{font-family:var(--mono);font-size:12.5px}
-.note{color:var(--soft);font-size:12.5px;margin:4px 0}
-.banner{border-radius:8px;padding:8px 10px;margin:8px 0;font-size:13px}
-.banner.good{background:var(--good-bg);color:var(--good)}
-.banner.bad{background:var(--bad-bg);color:var(--bad)}
-.banner.warn{background:var(--warn-bg);color:var(--warn)}
-.banner.neutral{background:var(--pen-soft);color:var(--ink)}
-.pills{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
-.pill{border:1px solid var(--rule);border-radius:999px;padding:2px 10px;font-size:12px;background:var(--surface);color:var(--ink)}
-.pill b{font-weight:600}
-.khint{font-size:12px;color:var(--soft);margin-left:6px}
-.khint.warn{color:var(--warn);font-weight:600}
-.pill.good{background:var(--good-bg);color:var(--good);border-color:transparent}
-.pill.bad{background:var(--bad-bg);color:var(--bad);border-color:transparent}
-table{border-collapse:collapse;width:100%;font-size:12.5px}
-th{text-align:left;color:var(--soft);font-weight:600;font-size:11px;letter-spacing:.06em;text-transform:uppercase;padding:5px 6px;border-bottom:1px solid var(--rule)}
-td{padding:4px 6px;border-bottom:1px solid var(--rule);vertical-align:middle;white-space:nowrap}
-tr.cur td{background:var(--pen-soft)}
-tr.cycle td:first-child{box-shadow:inset 3px 0 0 var(--bad)}
-td select{padding:2px 4px}
-textarea{width:100%;min-height:90px;font-family:var(--mono);font-size:12px}
-.chips i{display:inline-block;width:11px;height:11px;border-radius:50%;border:1px solid var(--ink);margin-right:1px;vertical-align:-1px}
-#ledgerwrap{max-height:260px;overflow:auto;border:1px solid var(--rule);border-radius:8px}
-.small{font-size:12px}
-.node.option{cursor:pointer}
-.node.option .halo{animation:pulse 1.1s ease-in-out infinite}
-@keyframes pulse{0%,100%{opacity:.35}50%{opacity:.85}}
-@media (prefers-reduced-motion:reduce){.node.option .halo{animation:none;opacity:.7}}
-.footer{padding:8px 16px;border-top:1px solid var(--rule);color:var(--soft);font-size:12px;background:var(--surface)}
-kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--rule);border-radius:4px;padding:0 4px}
-header a.home{color:var(--soft);text-decoration:none;font-size:12.5px}
-header a.home:hover{color:var(--pen)}
-/* embedded in an iframe (?embed=1): no title, no footer; ?panel=0 drops the side panel, ?tools=0 the header */
-body.embed header h1,body.embed header a.home,body.embed .footer{display:none}
-body.embed header{padding:6px 10px}
-body.nopanel main{grid-template-columns:1fr}
-body.nopanel aside{display:none}
-body.notools header{display:none}
+
+#stage { background: var(--canvas); }
+#stage svg { width: 100%; height: 100%; display: block; touch-action: none; }
+
+/* Toolbar additions */
+.mode-group { display: inline-flex; align-items: center; gap: 2px; }
+#toolbar .btn[aria-pressed="true"] { background: var(--accent-weak); color: var(--accent); }
+
+/* Settings panel groups inside #settings */
+.wb-sec { border-radius: var(--radius-sm); }
+.wb-sec > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px; padding: 8px; font-weight: 600; color: var(--text-2); border-radius: var(--radius-sm); text-transform: uppercase; font-size: 11px; letter-spacing: 0.06em; }
+.wb-sec > summary::-webkit-details-marker { display: none; }
+.wb-sec > summary:hover { background: var(--surface-2); }
+.wb-sec > summary .chev { transition: transform 0.15s; color: var(--text-3); }
+.wb-sec[open] > summary .chev { transform: rotate(90deg); }
+.wb-sec-body { padding: 0 8px 8px; display: grid; gap: 8px; }
+.wb-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.wb-row label { color: var(--text-2); font-size: 12px; }
+.wb-field { display: grid; gap: 4px; }
+.wb-field-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wb-field-top label { color: var(--text); font-size: 12.5px; }
+.wb-field select { width: 100%; }
+.wb-field input[type="number"], .wb-field input[type="text"] { width: 92px; }
+.wb-field.full input[type="text"] { width: 100%; }
+.khint { font-size: 11.5px; color: var(--text-3); display: block; }
+.khint.warn { color: var(--warn-text); font-weight: 600; }
+
+/* Wide right side panel (Play / Rules / Analysis) */
+#side_drawer {
+  top: 68px; right: 12px; left: auto; bottom: auto;
+  width: 420px; max-height: calc(100vh - 140px);
+  display: flex; flex-direction: column; padding: 0; gap: 0; z-index: 12;
+}
+#side_drawer .tabs { margin: 8px 10px 4px; position: static; }
+#side_drawer .drawer-body { overflow-y: auto; padding: 6px 14px 14px; flex: 1; min-height: 0; }
+.wb-tab-panel { display: none; }
+.wb-tab-panel.active { display: block; }
+.wb-tab-panel h2 { font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-3); margin: 14px 0 6px; font-weight: 600; }
+.wb-tab-panel h2:first-child { margin-top: 0; }
+
+.row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+.mono { font-family: var(--mono); font-size: 12px; }
+.note { color: var(--text-2); font-size: 12px; margin: 4px 0; line-height: 1.45; }
+.small { font-size: 12px; }
+.sw { display: inline-block; width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid var(--text); vertical-align: -1.5px; margin-right: 4px; }
+.banner { border-radius: var(--radius-sm); padding: 8px 10px; margin: 8px 0; font-size: 12.5px; line-height: 1.45; }
+.banner.good { background: var(--m-allowed-fill); border: 1px solid var(--e-safe); color: var(--e-safe); }
+.banner.bad { background: var(--surface-2); border-left: 3px solid var(--danger); color: var(--danger); }
+.banner.warn { background: var(--warn-weak); color: var(--warn-text); }
+.banner.neutral { background: var(--accent-weak); color: var(--text); }
+.pills { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0; }
+.pill { border: 1px solid var(--border-strong); border-radius: 999px; padding: 2px 9px; font-size: 11.5px; background: var(--surface-solid); color: var(--text); }
+.pill b { font-weight: 600; }
+.pill.good { background: var(--m-allowed-fill); color: var(--e-safe); border-color: var(--e-safe); }
+.pill.bad { background: var(--surface-2); color: var(--danger); border-color: var(--danger); }
+
+.wb-tab-panel table { border-collapse: collapse; width: 100%; font-size: 12px; }
+.wb-tab-panel th { text-align: left; color: var(--text-3); font-weight: 600; font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; padding: 5px 6px; border-bottom: 1px solid var(--border); position: sticky; top: 0; background: var(--surface-solid); }
+.wb-tab-panel td { padding: 4px 6px; border-bottom: 1px solid var(--border); vertical-align: middle; white-space: nowrap; }
+.wb-tab-panel tr.cur td, .wb-tab-panel td.cur-cell { background: var(--accent-weak); }
+.wb-tab-panel tr.cur td:first-child, .wb-tab-panel td.cur-cell:first-child { box-shadow: inset 3px 0 0 var(--s-idle); }
+.wb-tab-panel tr.cycle td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
+.wb-tab-panel td select { height: 24px; padding: 0 18px 0 5px; font-size: 12px; }
+.chips i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--text); margin-right: 1px; vertical-align: -1px; }
+#ledgerwrap { max-height: 250px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+#tablewrap { max-height: 240px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+
+/* Mode hint pill above legend */
+#hint {
+  position: fixed; left: 12px; bottom: 56px; z-index: 5;
+  padding: 5px 10px; border-radius: var(--radius-sm);
+  background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow);
+  backdrop-filter: blur(12px) saturate(1.2); -webkit-backdrop-filter: blur(12px) saturate(1.2);
+  font-size: 12px; color: var(--text-2); max-width: min(440px, calc(100vw - 110px));
+}
+#settings:not([hidden]) ~ #hint { left: 324px; }
+#turn_caption { bottom: 94px; }
+#settings:not([hidden]) ~ #turn_caption { left: 324px; }
+
+/* Graph SVG interaction & animations */
+.node.option { cursor: pointer; }
+.node.option .halo { animation: pulse 1.1s ease-in-out infinite; }
+@keyframes pulse { 0%, 100% { opacity: 0.35; } 50% { opacity: 0.85; } }
+@media (prefers-reduced-motion: reduce) { .node.option .halo { animation: none; opacity: 0.7; } }
+
+/* Dialog for graph import/export */
+dialog#graphdialog {
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-solid);
+  color: var(--text); max-width: 560px; width: 90%; padding: 18px 20px; box-shadow: var(--shadow);
+}
+dialog#graphdialog::backdrop { background: var(--scrim); }
+dialog#graphdialog h3 { margin: 0 0 8px; font-size: 15px; }
+
+/* Responsive layout coordination */
+@media (min-width: 1220px) {
+  #side_drawer { top: calc(var(--hud-bottom, 250px) + 12px); max-height: calc(var(--tools-top, 100vh) - var(--hud-bottom, 250px) - 24px); }
+}
+@media (max-width: 1219px) {
+  #side_drawer { top: calc(var(--hud-bottom, 220px) + 8px); right: 12px; width: min(390px, calc(100vw - 24px)); max-height: calc(var(--tools-top, 100vh) - var(--hud-bottom, 220px) - 20px); }
+  .mode-group .label { display: none; }
+}
+@media (max-width: 760px) {
+  #side_drawer { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 70vh; border-radius: 16px 16px 0 0; z-index: 26; }
+  #hint, #settings:not([hidden]) ~ #hint { display: none; }
+}
+body.clean #hint { display: none !important; }
+body.embed #hint, body.embed #side_drawer { display: none !important; }
+body.embed #toolbar > :is(.mode-group, #toggle_play, #toggle_rules, #toggle_analysis) { display: none; }
+body.embed.embed-panel #side_drawer { display: flex !important; }
+body.nopanel #side_drawer { display: none !important; }
+body.notools #toolbar { display: none !important; }
 </style>
 </head>
 <body>
-<header>
-  <a class="home" href="../" title="All simulators">← simulators</a>
-  <h1>Colour Exploration Workbench</h1>
-  <div class="group" role="group" aria-label="Drawing mode">
-    <button type="button" data-mode="node" aria-pressed="true" title="Click empty space to add a vertex (N)">Add vertex</button>
-    <button type="button" data-mode="edge" aria-pressed="false" title="Click two vertices to join them (E)">Add edge</button>
-    <button type="button" data-mode="move" aria-pressed="false" title="Drag vertices (M)">Move</button>
-    <button type="button" data-mode="delete" aria-pressed="false" title="Click a vertex or an edge to remove it (D)">Delete</button>
-    <button type="button" data-mode="start" aria-pressed="false" title="Click a vertex to make it the start (S)">Set start</button>
+<div id="stage">
+  <svg id="svg" viewBox="0 0 1000 640" role="img" aria-label="graph canvas"></svg>
+</div>
+
+<header id="toolbar" class="panel keep" role="toolbar" aria-label="Workbench controls">
+  <a class="btn brand" href="../" title="All Mobile Automata simulators">
+    <span data-icon="logo" data-size="20"></span><span>CEW</span>
+  </a>
+  <div class="mode-group" role="group" aria-label="Drawing mode">
+    <button class="btn small" type="button" data-mode="node" aria-pressed="true" title="Click empty space to add a vertex (N)"><span data-icon="plus" data-size="15"></span><span class="label">Vertex</span></button>
+    <button class="btn small" type="button" data-mode="edge" aria-pressed="false" title="Click two vertices to join them (E)"><span data-icon="links" data-size="15"></span><span class="label">Edge</span></button>
+    <button class="btn small" type="button" data-mode="move" aria-pressed="false" title="Drag vertices (M)"><span data-icon="hand" data-size="15"></span><span class="label">Move</span></button>
+    <button class="btn small" type="button" data-mode="delete" aria-pressed="false" title="Click a vertex or edge to remove it (D)"><span data-icon="close" data-size="15"></span><span class="label">Delete</span></button>
+    <button class="btn small" type="button" data-mode="start" aria-pressed="false" title="Click a vertex to set start (S)"><span data-icon="target" data-size="15"></span><span class="label">Start</span></button>
   </div>
-  <div class="group"><label for="k">colours</label><select id="k"><option>2</option><option>3</option><option>4</option><option selected>5</option><option>6</option></select><span id="khint" class="khint" role="status"></span></div>
-  <div class="group"><label for="agents">agents</label><select id="agents" title="One agent, or two that see each other and run a built-in rule: A_2x5 (take turns, five colours), A_2x4 (act together, four colours: communicating) or A_2x4n (separate rules, four colours: non communicating)"><option value="1" selected>1</option><option value="2">2</option></select><span id="ahint" class="khint" role="status"></span></div>
-  <div class="group"><label for="preset">preset</label><select id="preset"><option value="">choose…</option><option value="sketch1">Sketch I</option><option value="sketch2">Sketch II</option><option value="paw">paw + pendant</option><option value="c4p">C4 with two pendants</option><option value="ladder4">ladder L4 with corner pendants</option><option value="agen6path" title="Selects the rule A_Gen6 and six colours">A_Gen6 · path</option><option value="agen6triangle" title="Selects the rule A_Gen6 and six colours">A_Gen6 · triangle</option><option value="agen6tree" title="Selects the rule A_Gen6 and six colours">A_Gen6 · tree</option><option value="agen6sketch1" title="Selects the rule A_Gen6 and six colours">A_Gen6 · Sketch I</option><option value="atc3cycle" title="Selects the rule A_TC3 and three colours">A_TC3 · 5-cycle</option><option value="atc3tree" title="Selects the rule A_TC3 and three colours">A_TC3 · binary tree</option><option value="ac4fig2a" title="Selects the rule A_C4 and four colours">A_C4 · bridge + 4-cycle</option><option value="ac4fig2b" title="Selects the rule A_C4 and four colours">A_C4 · K3,2</option><option value="aus5k4" title="Selects the rule A_US5 and five colours">A_US5 · K4</option><option value="aus5k4tail" title="Selects the rule A_US5 and five colours">A_US5 · K4 with a tail</option><option value="a2path" title="Selects two agents, the rule A_2x5 and five colours">A_2x5 · two agents · path</option><option value="a2diamond" title="Selects two agents, the rule A_2x5 and five colours">A_2x5 · two agents · diamond</option><option value="a2k4" title="Selects two agents, the rule A_2x5 and five colours">A_2x5 · two agents · K4</option><option value="a2sketch1" title="Selects two agents, the rule A_2x5 and five colours">A_2x5 · two agents · Sketch I</option><option value="a4path" title="Selects two agents, the rule A_2x4 (communicating) and four colours">A_2x4 communicating · two agents · path</option><option value="a4rich" title="Selects two agents, the rule A_2x4 (communicating) and four colours">A_2x4 communicating · two agents · triangle with two leaves</option><option value="a4diamond" title="Selects two agents, the rule A_2x4 (communicating) and four colours">A_2x4 communicating · two agents · diamond</option><option value="a4wheel" title="Selects two agents, the rule A_2x4 (communicating) and four colours">A_2x4 communicating · two agents · wheel</option><option value="a4npath" title="Selects two agents, the rule A_2x4n (non communicating) and four colours">A_2x4n non communicating · two agents · path</option><option value="a4ntri" title="Selects two agents, the rule A_2x4n (non communicating) and four colours">A_2x4n non communicating · two agents · triangle</option><option value="a4ntail" title="Selects two agents, the rule A_2x4n (non communicating) and four colours">A_2x4n non communicating · two agents · triangle with a pendant</option><option value="a4ndiamond" title="Selects two agents, the rule A_2x4n (non communicating) and four colours">A_2x4n non communicating · two agents · diamond</option><option value="a4nwheel" title="Selects two agents, the rule A_2x4n (non communicating) and four colours">A_2x4n non communicating · two agents · wheel</option><option value="clear">empty canvas</option></select></div>
-  <div class="group" style="flex-wrap:wrap"><label for="rn">random graph</label><input type="number" id="rn" value="10" min="2" max="32" step="1" style="width:64px" title="How many vertices: 2 to 32"><select id="rfam" aria-label="family of graph" style="max-width:200px" title="Which family of graph to generate. In brackets: the first algorithm of the papers that is guaranteed to explore it; the algorithms with more colours (A_TC3, A_C4, A_US5, A_Gen6) are guaranteed too."><option value="any" selected>any connected graph (A_Gen6)</option><option value="ktf">clique / triangle-free blocks (A_US5)</option><option value="cb">cycle / K(p,q) blocks (A_C4)</option><option value="cactus">cactus (A_C4)</option><option value="tree">tree (A_TC3)</option><option value="cycle">simple cycle (A_TC3)</option></select><button type="button" id="b-random" title="Replace the canvas with a new random graph of this family and size">Generate</button></div>
-  <div class="group"><button type="button" id="b-import-graph">Import / export graph</button></div>
-  <div class="group small" id="wasm-status">loading engine…</div>
+  <span class="divider"></span>
+  <button id="play" class="btn primary" type="button" title="Play / Pause (Space)">
+    <span data-icon="play" data-size="16"></span><span class="label">Play</span>
+  </button>
+  <button id="step_event" class="btn" type="button" title="Step (you choose adversary when ties exist) (→)">
+    <span data-icon="stepEvent" data-size="16"></span><span class="label">Step</span>
+  </button>
+  <button id="step_time" class="btn" type="button" title="Auto step with automatic adversary (A)">
+    <span data-icon="stepTime" data-size="16"></span><span class="label">Auto</span>
+  </button>
+  <button id="reset" class="btn" type="button" title="Reset play (R)">
+    <span data-icon="reset" data-size="16"></span><span class="label">Reset</span>
+  </button>
+  <select id="playback" aria-label="Playback speed" title="Playback speed ([ / ])">
+    <option value="1">1×</option>
+    <option value="5">5×</option>
+    <option value="10" selected>10×</option>
+    <option value="20">20×</option>
+    <option value="100">100×</option>
+    <option value="Infinity">Max</option>
+    <optgroup label="Per turn">
+      <option value="turn:250">0.25 s/turn</option>
+      <option value="turn:1000">1 s/turn</option>
+      <option value="turn:3000">3 s/turn</option>
+    </optgroup>
+  </select>
+  <span class="divider"></span>
+  <button id="toggle_settings" class="btn" type="button" aria-pressed="true" title="Settings & graph setup">
+    <span data-icon="sliders" data-size="16"></span><span class="label">Settings</span>
+  </button>
+  <button id="toggle_play" class="btn" type="button" aria-pressed="true" title="Play & ledger panel (1)">
+    <span data-icon="list" data-size="16"></span><span class="label">Play</span>
+  </button>
+  <button id="toggle_rules" class="btn" type="button" aria-pressed="false" title="Rules & code editor panel (2)">
+    <span data-icon="code" data-size="16"></span><span class="label">Rules</span>
+  </button>
+  <button id="toggle_analysis" class="btn" type="button" aria-pressed="false" title="Exact game & walk analysis panel (3)">
+    <span data-icon="eye" data-size="16"></span><span class="label">Analysis</span>
+  </button>
+  <span class="divider"></span>
+  <a id="docs_link" class="btn" href="../docs.html#wb-step" title="How it works">
+    <span data-icon="book" data-size="16"></span><span class="label">How it works</span>
+  </a>
 </header>
 
-<main>
-  <div id="stage">
-    <svg id="svg" viewBox="0 0 1000 640" role="img" aria-label="graph canvas"></svg>
-    <div id="legend"></div>
-    <div id="hint">Click on empty space to add a vertex.</div>
+<section id="settings" class="panel" aria-label="Workbench settings">
+  <div class="panel-head">
+    <h2>Settings</h2>
+    <span id="dirty" class="badge warn" hidden>Reset to apply</span>
+    <span class="spacer"></span>
+    <button id="settings_close" class="btn small sheet-close" type="button" aria-label="Close settings">
+      <span data-icon="close" data-size="15"></span>
+    </button>
   </div>
-  <aside>
-    <div class="tabs" role="tablist">
-      <button type="button" role="tab" data-tab="play" aria-selected="true">Play</button>
-      <button type="button" role="tab" data-tab="rules" aria-selected="false">Rules</button>
-      <button type="button" role="tab" data-tab="analysis" aria-selected="false">Analysis</button>
-    </div>
+  <div id="settings_body" class="panel-body">
+    <details class="wb-sec" open>
+      <summary><span class="chev" data-icon="chevron" data-size="14"></span>Start &amp; Graph</summary>
+      <div class="wb-sec-body">
+        <div class="wb-field">
+          <div class="wb-field-top"><label for="preset">Preset</label></div>
+          <select id="preset"><option value="">choose…</option><option value="sketch1">Sketch I</option><option value="sketch2">Sketch II</option><option value="paw">paw + pendant</option><option value="c4p">C4 with two pendants</option><option value="ladder4">ladder L4 with corner pendants</option><option value="agen6path" title="Selects the rule A_Gen6 and six colours">A_Gen6 · path</option><option value="agen6triangle" title="Selects the rule A_Gen6 and six colours">A_Gen6 · triangle</option><option value="agen6tree" title="Selects the rule A_Gen6 and six colours">A_Gen6 · tree</option><option value="agen6sketch1" title="Selects the rule A_Gen6 and six colours">A_Gen6 · Sketch I</option><option value="atc3cycle" title="Selects the rule A_TC3 and three colours">A_TC3 · 5-cycle</option><option value="atc3tree" title="Selects the rule A_TC3 and three colours">A_TC3 · binary tree</option><option value="ac4fig2a" title="Selects the rule A_C4 and four colours">A_C4 · bridge + 4-cycle</option><option value="ac4fig2b" title="Selects the rule A_C4 and four colours">A_C4 · K3,2</option><option value="aus5k4" title="Selects the rule A_US5 and five colours">A_US5 · K4</option><option value="aus5k4tail" title="Selects the rule A_US5 and five colours">A_US5 · K4 with a tail</option><option value="a2path" title="Selects two agents, the rule A_2x5 and five colours">A_2x5 · two agents · path</option><option value="a2diamond" title="Selects two agents, the rule A_2x5 and five colours">A_2x5 · two agents · diamond</option><option value="a2k4" title="Selects two agents, the rule A_2x5 and five colours">A_2x5 · two agents · K4</option><option value="a2sketch1" title="Selects two agents, the rule A_2x5 and five colours">A_2x5 · two agents · Sketch I</option><option value="a4path" title="Selects two agents, the rule A_2x4 (communicating) and four colours">A_2x4 communicating · two agents · path</option><option value="a4rich" title="Selects two agents, the rule A_2x4 (communicating) and four colours">A_2x4 communicating · two agents · triangle with two leaves</option><option value="a4diamond" title="Selects two agents, the rule A_2x4 (communicating) and four colours">A_2x4 communicating · two agents · diamond</option><option value="a4wheel" title="Selects two agents, the rule A_2x4 (communicating) and four colours">A_2x4 communicating · two agents · wheel</option><option value="a4npath" title="Selects two agents, the rule A_2x4n (non communicating) and four colours">A_2x4n non communicating · two agents · path</option><option value="a4ntri" title="Selects two agents, the rule A_2x4n (non communicating) and four colours">A_2x4n non communicating · two agents · triangle</option><option value="a4ntail" title="Selects two agents, the rule A_2x4n (non communicating) and four colours">A_2x4n non communicating · two agents · triangle with a pendant</option><option value="a4ndiamond" title="Selects two agents, the rule A_2x4n (non communicating) and four colours">A_2x4n non communicating · two agents · diamond</option><option value="a4nwheel" title="Selects two agents, the rule A_2x4n (non communicating) and four colours">A_2x4n non communicating · two agents · wheel</option><option value="clear">empty canvas</option></select>
+        </div>
+        <div class="wb-field">
+          <div class="wb-field-top"><label for="rfam">Random family</label><input type="number" id="rn" value="10" min="2" max="32" step="1" title="How many vertices: 2 to 32"></div>
+          <select id="rfam" aria-label="family of graph" title="Which family of graph to generate. In brackets: the first algorithm guaranteed to explore it."><option value="any" selected>any connected graph (A_Gen6)</option><option value="ktf">clique / triangle-free blocks (A_US5)</option><option value="cb">cycle / K(p,q) blocks (A_C4)</option><option value="cactus">cactus (A_C4)</option><option value="tree">tree (A_TC3)</option><option value="cycle">simple cycle (A_TC3)</option></select>
+          <div class="wb-row">
+            <button type="button" id="b-random" class="btn small outline" title="Replace the canvas with a new random graph">Generate</button>
+            <button type="button" id="b-import-graph" class="btn small outline">Import / export</button>
+          </div>
+        </div>
+      </div>
+    </details>
 
-    <section class="panel active" id="panel-play">
+    <details class="wb-sec" open>
+      <summary><span class="chev" data-icon="chevron" data-size="14"></span>Space &amp; Topology</summary>
+      <div class="wb-sec-body">
+        <div class="wb-field">
+          <div class="wb-field-top">
+            <label for="opt-directed" title="Enable directed graph metadata (u->v edges are one-way; u-v edges are bidirectional)">Directed edges</label>
+            <span class="switch"><input id="opt-directed" type="checkbox"><span></span></span>
+          </div>
+          <span class="note">Use <code>u-&gt;v</code> in Import for one-way arcs.</span>
+        </div>
+      </div>
+    </details>
+
+    <details class="wb-sec" open>
+      <summary><span class="chev" data-icon="chevron" data-size="14"></span>Memory &amp; Colours</summary>
+      <div class="wb-sec-body">
+        <div class="wb-field">
+          <div class="wb-field-top"><label for="k">Vertex colours (k)</label><select id="k" style="width:92px"><option>2</option><option>3</option><option>4</option><option selected>5</option><option>6</option></select></div>
+          <span id="khint" class="khint" role="status"></span>
+        </div>
+        <div class="wb-field">
+          <div class="wb-field-top"><label for="agents">Agents</label><select id="agents" style="width:92px" title="One agent, or two that see each other and run A_2x5, A_2x4 or A_2x4n"><option value="1" selected>1</option><option value="2">2</option></select></div>
+          <span id="ahint" class="khint" role="status"></span>
+        </div>
+        <div class="wb-field">
+          <div class="wb-field-top"><label for="opt-whiteboard" title="Per-vertex whiteboard bits (0 = disabled; up to 16 bits)">Whiteboard bits</label><input id="opt-whiteboard" type="number" min="0" max="16" step="1" value="0"></div>
+        </div>
+      </div>
+    </details>
+
+    <details class="wb-sec">
+      <summary><span class="chev" data-icon="chevron" data-size="14"></span>Faults</summary>
+      <div class="wb-sec-body">
+        <div class="wb-field">
+          <div class="wb-field-top"><label for="opt-fault-kind">Fault model</label><select id="opt-fault-kind" style="width:130px"><option value="none" selected>None</option><option value="crash">Crash</option><option value="byzantine">Byzantine</option></select></div>
+        </div>
+        <div class="wb-field" id="fault-params-wrap" hidden>
+          <div class="wb-field-top"><label for="opt-fault-agent">Faulty agent</label><select id="opt-fault-agent" style="width:92px"><option value="0">Agent 0 (A)</option><option value="1">Agent 1 (B)</option></select></div>
+          <div class="wb-field-top"><label id="fault-param-label" for="opt-fault-param">Crash step</label><input id="opt-fault-param" type="number" min="0" max="9999" value="2"></div>
+        </div>
+      </div>
+    </details>
+
+    <details class="wb-sec">
+      <summary><span class="chev" data-icon="chevron" data-size="14"></span>Scheduler</summary>
+      <div class="wb-sec-body">
+        <div class="wb-field">
+          <div class="wb-field-top"><label for="opt-timing" title="Two-agent scheduling: synchronous snapshot or asynchronous interleaving">Timing (2-agent)</label><select id="opt-timing" style="width:120px"><option value="sync" selected>Sync</option><option value="async">Async</option></select></div>
+        </div>
+      </div>
+    </details>
+  </div>
+  <div class="panel-foot">
+    <span id="wasm-status">loading engine…</span>
+    <button id="defaults" class="btn small outline" type="button">Defaults</button>
+  </div>
+</section>
+
+<section id="hud" class="panel" aria-label="Live status">
+  <div class="hud-row">
+    <div id="hud_steps" class="hud-time">0</div>
+    <div id="hud_status" class="hud-status">Ready</div>
+  </div>
+  <div class="progress" aria-label="Coverage"><div id="hud_progress"></div></div>
+  <div class="hud-row"><span class="k">Visited</span><span id="hud_visited" class="v mono">–</span></div>
+  <div class="hud-row"><span class="k">Rule</span><span id="hud_rule" class="v mono">–</span></div>
+  <div class="hud-row hud-extra"><span class="k">Agent</span><span id="hud_agent" class="v mono">–</span></div>
+  <div class="hud-row hud-extra"><span class="k">Assumptions</span><span id="hud_assumptions" class="v mono">std</span></div>
+  <div id="hud_last" class="last-event hud-extra">Ready</div>
+</section>
+
+<section id="inspector" class="panel" aria-label="Vertex inspector" hidden></section>
+
+<aside id="side_drawer" class="panel side-panel" aria-label="Workbench panels">
+  <div class="panel-head" style="padding-bottom:4px">
+    <div class="tabs" role="tablist" style="flex:1;margin:0">
+      <button type="button" class="tab" role="tab" data-tab="play" aria-selected="true">Play</button>
+      <button type="button" class="tab" role="tab" data-tab="rules" aria-selected="false">Rules</button>
+      <button type="button" class="tab" role="tab" data-tab="analysis" aria-selected="false">Analysis</button>
+    </div>
+    <button id="drawer_close" class="btn small" type="button" title="Hide side panel" aria-label="Hide side panel">
+      <span data-icon="close" data-size="15"></span>
+    </button>
+  </div>
+  <div class="drawer-body">
+    <section class="wb-tab-panel active" id="panel-play">
       <div class="row">
-        <button type="button" id="b-reset" title="Back to the start position">⟲ Reset</button>
-        <button type="button" id="b-step" class="primary" title="One step; you choose when several neighbours carry the target colour">Step</button>
-        <button type="button" id="b-auto" title="One step, the automatic adversary choosing">Auto step</button>
-        <button type="button" id="b-play" title="Keep auto-stepping">▶ Play</button>
-        <label class="small" for="speed">speed</label><input type="range" id="speed" min="1" max="10" value="5" style="width:80px">
+        <button type="button" id="b-reset" class="btn small outline" title="Back to the start position">Reset</button>
+        <button type="button" id="b-step" class="btn small primary" title="One step; you choose when several neighbours carry the target colour">Step</button>
+        <button type="button" id="b-auto" class="btn small outline" title="One step, the automatic adversary choosing">Auto step</button>
+        <button type="button" id="b-play" class="btn small outline" title="Keep auto-stepping">▶ Play</button>
+        <label class="small" for="speed">speed</label><input type="range" id="speed" min="1" max="10" value="5" style="width:76px">
       </div>
       <div id="playstatus"></div>
       <h2>Ledger</h2>
       <div id="ledgerwrap"><table id="ledger"><thead><tr><th>#</th><th>at</th><th>reads</th><th>does</th><th>may serve</th><th>served</th></tr></thead><tbody></tbody></table></div>
     </section>
 
-    <section class="panel" id="panel-rules">
+    <section class="wb-tab-panel" id="panel-rules">
       <div id="rules-two" hidden>
         <h2>Two agents</h2>
         <div class="row"><label class="small" for="two-rule">rule</label><select id="two-rule" title="The built-in rule the two agents run"><option value="a2c5">A_2x5 · take turns · five colours</option><option value="a2c4">A_2x4 · act together · four colours · communicating</option><option value="a2c4n">A_2x4n · separate rules · four colours · non communicating</option></select></div>
@@ -141,69 +339,106 @@ body.notools header{display:none}
         <table id="two-rules"><thead><tr><th>rule</th><th>what it does</th></tr></thead><tbody></tbody></table>
       </div>
       <div id="rules-one">
-      <h2>Algorithm</h2>
-      <p class="note">Write the rule as code: a function body receiving the row and returning the action. It is compiled into a table for every row up to the graph’s largest degree, so the engine and the exact game use exactly what you wrote. Rows in the table below still win over it.</p>
-      <div class="row"><label class="small" for="algo-preset">template</label><select id="algo-preset"><option value="">choose…</option><option value="sigma">σ* (readable form)</option><option value="sweep">sweep(c,t,p) with parameters</option><option value="flipsweep4">flipsweep4</option><option value="flipsweep4b">flipsweep4b</option><option value="flipsweep5">flipsweep5</option><option value="flipsweep5d">flipsweep5d</option><option value="eat3">eat3</option><option value="chase3">chase3</option><option value="chase">chase white, else stay</option><option value="agen6">A_Gen6 (paper, needs 6 colours)</option><option value="atc3">A_TC3 (trees and cycles, 3 colours)</option><option value="ac4">A_C4 (cycle and bipartite blocks, 4 colours)</option><option value="aus5">A_US5 (clique or triangle-free blocks, 5 colours)</option><option value="blank">blank with the API</option></select><button type="button" id="b-algo-compile" class="primary">Compile and use</button><button type="button" id="b-algo-off">Stop using</button><button type="button" id="b-algo-table" title="Copy the compiled rows into the table below, where each row can be changed">To table</button></div>
-      <textarea id="algo" spellcheck="false" style="min-height:190px" placeholder="if (has(W)) return { paint: 1, target: W };&#10;..."></textarea>
-      <div id="algo-status" class="note"></div>
-      <h2>Undefined rows</h2>
-      <div class="row"><label for="default" class="small">answered by</label>
-        <select id="default">
-          <option value="none">nothing (ask me)</option>
-          <option value="sigma">σ* = sweep(c0,t4,p0)</option>
-          <option value="sweep">sweep(c,t,p)…</option>
-          <option value="flipsweep4">flipsweep4 (k≥4)</option>
-          <option value="flipsweep4b">flipsweep4b (k≥4)</option>
-          <option value="flipsweep5">flipsweep5 (k≥5)</option>
-          <option value="flipsweep5d">flipsweep5d (k≥5)</option>
-          <option value="eat3">eat3 (k≥3)</option>
-          <option value="chase3">chase3 (k≥3)</option>
-          <option value="chasewhite">chase white, else stay</option>
-          <option value="agen6">A_Gen6 (paper model, k=6)</option>
-          <option value="atc3">A_TC3 (paper model, k=3)</option>
-          <option value="ac4">A_C4 (paper model, k=4)</option>
-          <option value="aus5">A_US5 (paper model, k=5)</option>
-        </select>
-        <span id="sweepparams" hidden>c <select id="sw-c"></select> t <select id="sw-t"></select> p <select id="sw-p"></select></span>
-        <button type="button" id="b-edit-default" title="Load this rule's code into the algorithm editor, compile it, and use it">Edit this rule as code</button>
-        <button type="button" id="b-default-table" title="Write this rule's action for every row up to the graph's largest degree into the table below, where each row can be changed">Edit this rule as table</button>
-      </div>
-      <p class="note">Rows you define below always win over the default. With “nothing”, the first undefined row the agent reads stops the play and asks you for its action, so a rule can be built while playing.</p>
-      <h2>Defined rows <span id="rowcount" class="small"></span></h2>
-      <div class="row"><input type="text" id="rowfilter" class="mono" placeholder="filter rows, e.g. 1. or 2.00" size="18"><span class="note">rows starting with this text; at most 2000 shown</span></div>
-      <div class="row"><input type="text" id="newrow" class="mono" placeholder="row, e.g. 1.2010" size="12"> paint <select id="newpaint"></select> target <select id="newtarget"></select> <button type="button" id="b-addrow">Add</button></div>
-      <div id="tablewrap"><table id="rules"><thead><tr><th>row</th><th>bag</th><th>paint</th><th>target</th><th></th></tr></thead><tbody></tbody></table></div>
-      <h2>Import / export</h2>
-      <p class="note">One <span class="mono">row paint&gt;target</span> per line, the engine’s <span class="mono">rule_final.txt</span> format; lines starting with <span class="mono">#</span> are ignored.</p>
-      <textarea id="tabletext" spellcheck="false"></textarea>
-      <div class="row"><button type="button" id="b-table-import">Replace table with text</button><button type="button" id="b-table-export">Text from table</button><button type="button" id="b-table-clear">Clear table</button></div>
+        <h2>Algorithm</h2>
+        <p class="note">Write the rule as code: a function body receiving the row and returning the action. Rows in the table below still win over it.</p>
+        <div class="row"><label class="small" for="algo-preset">template</label><select id="algo-preset"><option value="">choose…</option><option value="sigma">σ* (readable form)</option><option value="sweep">sweep(c,t,p) with parameters</option><option value="flipsweep4">flipsweep4</option><option value="flipsweep4b">flipsweep4b</option><option value="flipsweep5">flipsweep5</option><option value="flipsweep5d">flipsweep5d</option><option value="eat3">eat3</option><option value="chase3">chase3</option><option value="chase">chase white, else stay</option><option value="agen6">A_Gen6 (paper, needs 6 colours)</option><option value="atc3">A_TC3 (trees and cycles, 3 colours)</option><option value="ac4">A_C4 (cycle and bipartite blocks, 4 colours)</option><option value="aus5">A_US5 (clique or triangle-free blocks, 5 colours)</option><option value="blank">blank with the API</option></select><button type="button" id="b-algo-compile" class="btn small primary">Compile and use</button><button type="button" id="b-algo-off" class="btn small outline">Stop using</button><button type="button" id="b-algo-table" class="btn small outline" title="Copy the compiled rows into the table below">To table</button></div>
+        <textarea id="algo" spellcheck="false" style="min-height:170px" placeholder="if (has(W)) return { paint: 1, target: W };&#10;..."></textarea>
+        <div id="algo-status" class="note"></div>
+        <h2>Undefined rows</h2>
+        <div class="row"><label for="default" class="small">answered by</label>
+          <select id="default">
+            <option value="none">nothing (ask me)</option>
+            <option value="sigma">σ* = sweep(c0,t4,p0)</option>
+            <option value="sweep">sweep(c,t,p)…</option>
+            <option value="flipsweep4">flipsweep4 (k≥4)</option>
+            <option value="flipsweep4b">flipsweep4b (k≥4)</option>
+            <option value="flipsweep5">flipsweep5 (k≥5)</option>
+            <option value="flipsweep5d">flipsweep5d (k≥5)</option>
+            <option value="eat3">eat3 (k≥3)</option>
+            <option value="chase3">chase3 (k≥3)</option>
+            <option value="chasewhite">chase white, else stay</option>
+            <option value="agen6">A_Gen6 (paper model, k=6)</option>
+            <option value="atc3">A_TC3 (paper model, k=3)</option>
+            <option value="ac4">A_C4 (paper model, k=4)</option>
+            <option value="aus5">A_US5 (paper model, k=5)</option>
+          </select>
+          <span id="sweepparams" hidden>c <select id="sw-c"></select> t <select id="sw-t"></select> p <select id="sw-p"></select></span>
+          <button type="button" id="b-edit-default" class="btn small outline" title="Load this rule's code into the algorithm editor">Edit as code</button>
+          <button type="button" id="b-default-table" class="btn small outline" title="Write this rule's action into the table below">Edit as table</button>
+        </div>
+        <p class="note">Rows you define below always win over the default. With “nothing”, the first undefined row pauses and asks you for its action.</p>
+        <h2>Defined rows <span id="rowcount" class="small"></span></h2>
+        <div class="row"><input type="text" id="rowfilter" class="mono" placeholder="filter rows, e.g. 1." size="16"><span class="note">prefix filter; up to 2000 shown</span></div>
+        <div class="row"><input type="text" id="newrow" class="mono" placeholder="row, e.g. 1.2010" size="11"> paint <select id="newpaint"></select> target <select id="newtarget"></select> <button type="button" id="b-addrow" class="btn small outline">Add</button></div>
+        <div id="tablewrap"><table id="rules"><thead><tr><th>row</th><th>bag</th><th>paint</th><th>target</th><th></th></tr></thead><tbody></tbody></table></div>
+        <h2>Import / export</h2>
+        <p class="note">One <span class="mono">row paint&gt;target</span> per line (or <span class="mono">own.bag@read paint&gt;target@write</span> with whiteboards).</p>
+        <textarea id="tabletext" spellcheck="false"></textarea>
+        <div class="row"><button type="button" id="b-table-import" class="btn small outline">Replace table</button><button type="button" id="b-table-export" class="btn small outline">Text from table</button><button type="button" id="b-table-clear" class="btn small outline">Clear table</button></div>
       </div>
     </section>
 
-    <section class="panel" id="panel-analysis">
+    <section class="wb-tab-panel" id="panel-analysis">
       <h2>All adversarial executions</h2>
-      <p class="note">The exact game enumerates every position the adversary can reach under the rule. “Explores” means no adversarial execution leaves a vertex unvisited; “fails” comes with one trapping execution you can replay.</p>
-      <div class="row"><label class="small" for="cap">position cap</label><input type="number" id="cap" value="1000000" min="1000" max="12000000" step="100000" style="width:120px"><button type="button" id="b-exact" class="primary">Search all executions</button><button type="button" id="b-cancel" disabled>Cancel</button></div>
+      <p class="note">The exact game enumerates every position the adversary can reach under the rule. “Explores” means no adversarial execution leaves a vertex unvisited; “fails” returns a trapping execution you can replay.</p>
+      <div class="row"><label class="small" for="cap">position cap</label><input type="number" id="cap" value="1000000" min="1000" max="12000000" step="100000" style="width:110px"><button type="button" id="b-exact" class="btn small primary">Search all executions</button><button type="button" id="b-cancel" class="btn small outline" disabled>Cancel</button></div>
       <h2>Quick adversary walks</h2>
-      <div class="row"><label class="small" for="walks">random walks</label><input type="number" id="walks" value="64" min="0" max="100000" style="width:90px"><button type="button" id="b-walks">Run walks</button><span id="walks-two" class="note" hidden>not offered for two agents: use the exact search</span></div>
+      <div class="row"><label class="small" for="walks">random walks</label><input type="number" id="walks" value="64" min="0" max="100000" style="width:82px"><button type="button" id="b-walks" class="btn small outline">Run walks</button><span id="walks-two" class="note" hidden>not offered for two agents: use the exact search</span></div>
       <div id="analysis"></div>
     </section>
-  </aside>
-</main>
-<div class="footer">Rows are <span class="mono">own.bag</span>: the agent’s colour, then one digit per colour counting its neighbours of that colour. Actions are <span class="mono">paint&gt;target</span>. Shortcuts: <kbd>N</kbd> <kbd>E</kbd> <kbd>M</kbd> <kbd>D</kbd> <kbd>S</kbd> modes, <kbd>→</kbd> step, <kbd>A</kbd> auto step, <kbd>Space</kbd> play. Rules can be written as code in the Rules tab; everything else is computed in Rust compiled to WebAssembly, no libraries.</div>
+  </div>
+</aside>
 
-<dialog id="graphdialog" style="border:1px solid var(--rule);border-radius:10px;background:var(--surface);color:var(--ink);max-width:560px;width:90%">
-  <h3 style="margin:0 0 8px;font-size:15px">Graph as text</h3>
-  <p class="note">Format <span class="mono">n start u-v,u-v,…</span> with vertices <span class="mono">0…n−1</span>. Imported vertices are laid out on a circle; drag them afterwards.</p>
+<div id="turn_caption" class="panel" aria-live="polite" hidden>
+  <div id="cap_head" class="cap-head"></div>
+  <div id="cap_body" class="cap-body"></div>
+</div>
+
+<div id="hint">Click on empty space to add a vertex.</div>
+<div id="legend" class="panel" aria-label="Legend"></div>
+
+<div id="tools" class="panel" aria-label="View tools">
+  <button id="fit" class="btn" type="button" title="Reset view (F)" aria-label="Fit"><span data-icon="fit" data-size="16"></span></button>
+  <button id="export_btn" class="btn" type="button" aria-haspopup="menu" aria-expanded="false" title="Export & share" aria-label="Export"><span data-icon="download" data-size="16"></span></button>
+  <button id="fullscreen" class="btn" type="button" title="Fullscreen" aria-label="Fullscreen"><span data-icon="fullscreen" data-size="16"></span></button>
+  <button id="theme" class="btn" type="button" title="Theme (T)" aria-label="Theme"><span data-icon="moon" data-size="16"></span></button>
+  <button id="help" class="btn" type="button" title="Keyboard shortcuts (?)" aria-label="Shortcuts"><span data-icon="help" data-size="16"></span></button>
+</div>
+
+<div id="export_menu" class="panel menu" role="menu" hidden>
+  <button class="btn" type="button" data-export="png"><span data-icon="image" data-size="15"></span>Image (PNG)</button>
+  <button class="btn" type="button" data-export="csv"><span data-icon="table" data-size="15"></span>Ledger (CSV)</button>
+  <button class="btn" type="button" data-export="link"><span data-icon="chain" data-size="15"></span>Copy link</button>
+  <button class="btn" type="button" data-export="embed"><span data-icon="code" data-size="15"></span>Embed in a web page…</button>
+</div>
+
+<dialog id="graphdialog">
+  <h3>Graph as text</h3>
+  <p class="note">Format <span class="mono">n start u-v,u-v,…</span> (or <span class="mono">u-&gt;v</span> for directed arcs) with vertices <span class="mono">0…n−1</span>. Imported vertices are laid out on a circle; drag them afterwards.</p>
   <textarea id="graphtext" spellcheck="false" style="min-height:70px"></textarea>
-  <div class="row" style="justify-content:flex-end"><button type="button" id="b-graph-close">Close</button><button type="button" id="b-graph-apply" class="primary">Import</button></div>
+  <div class="row" style="justify-content:flex-end"><button type="button" id="b-graph-close" class="btn small outline">Close</button><button type="button" id="b-graph-apply" class="btn small primary">Import</button></div>
 </dialog>
 
+<div id="shortcuts" class="overlay" hidden></div>
+<div id="tip" hidden></div>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+
+<script data-kit>
+window.MMKit = window.MMKit || {};
+(() => {
+  const __KIT = window.MMKit;
+  /*@kit:icons.js*/
+  /*@kit:shell.js*/
+  /*@kit:link-kit.js*/
+})();
+</script>
 <script>
 const WASM_B64 = null; /* build.sh inlines the engine here for the standalone page */
 (async function () {
 'use strict';
 const $ = (s) => document.querySelector(s);
+const HAS_WIN = typeof window !== 'undefined';
+const KIT = (HAS_WIN && window.MMKit) ? window.MMKit : null;
 const PAL = ['var(--c0)', 'var(--c1)', 'var(--c2)', 'var(--c3)', 'var(--c4)', 'var(--c5)'];
 // An algorithm may choose its own colours by name: A_2x4 (colours init, head, path, fin) draws the path red and the fin green; `white` lists the
 // colours whose vertex letter is white.  Every other rule keeps the palette above, by colour number.
@@ -215,9 +450,6 @@ const CNAME = ['white', 'colour 1', 'colour 2', 'colour 3', 'colour 4', 'colour 
 
 // <page-logic> pure functions, no DOM and no state: checked by game-wasm/testdata/check_page_logic.mjs,
 // which also holds them to the engine's own verdicts.
-// The algorithms of the papers the page knows by name: the names of their colours (numbered as the papers list them) and
-// what each rule does.  A_Gen6: Takahashi et al., Algorithm 2.  A_TC3, A_C4, A_US5: Hiraoka et al., Algorithms 1 to 3, whose
-// rules are D1-D11, C1-C14 and U1-U19; the numbers below are those rules' numbers without the letter.
 const AGEN6_COLOURS = ['init', 'path', 'fin', 'head1', 'head2', 'neigh'];
 const AGEN6_RULES = [null,
   'a probed vertex touching the path would make a chord: mark it neigh and go back to the head',
@@ -281,9 +513,6 @@ const AUS5_RULES = [null,
   'predecessor next to the head, no marks: become head and go back to it',
   'a mark next to the path: become init and go to the path vertex',
   'a mark: become init and go back to the head'];
-// A_2x5: the two-agent algorithm of this workbench (not from a paper): the semi-DFS of A_US5 with the five colours of A_US5, run by
-// two agents that see each other; the second agent marks the head, which lets a rejected neighbour find its way back when two
-// vertices carry the head colour.  Rules T1-T21.  The agent that acts is named in the ledger: A works, B waits and follows.
 const A2C5_COLOURS = ['init', 'path', 'neigh', 'fin', 'head'];
 const A2C5_RULES = [null,
   'no neighbour at all: become fin and stop',
@@ -307,9 +536,6 @@ const A2C5_RULES = [null,
   'wait for the partner',
   'the partner is the head: follow it',
   'wait for the partner'];
-// A_2x4: a colleague's four-colour strategy for two agents that ACT TOGETHER (not a paper's): a rule reads both agents' views and both
-// agents act in the same step; eleven rules, the cases a, b, c of a rule tried in the order written, and rule 11 (stop when only fin
-// is around) checked first.  The engine numbers the cases 1-19 in the order of the sheet; the sheet's own name for each is in the tag.
 const A2C4_COLOURS = ['init', 'head', 'path', 'fin'];
 const A2C4_TAGS = [null, 'R1', 'R2', 'R3a', 'R3b', 'R3c', 'R4a', 'R4b', 'R4c', 'R5a', 'R5b', 'R6a', 'R6b', 'R6c', 'R7', 'R8', 'R9a', 'R9b', 'R10', 'R11'];
 const A2C4_RULES = [null,
@@ -332,10 +558,6 @@ const A2C4_RULES = [null,
   'both on one fin vertex with no head neighbour: both paint it head',
   'a fin vertex and a head vertex side by side: the head vertex becomes init and its agent moves onto its partner',
   'both on one vertex of any colour with only fin around (checked before all the others): both paint it fin and stop'];
-// A_2x4n: the four-colour sheet for two agents that do NOT COMMUNICATE: Agent 1 and Agent 2 run separate rule lists and each acts alone, on its own vertex's
-// colour, the colours of its neighbours and where the other agent is (on its own vertex, or on a neighbour: then which one, and that vertex's colour).
-// Thirteen rules in the order of the sheet: 1-4 are Agent 1's (it acts on path vertices only), 5-13 Agent 2's; an agent no rule applies to waits.  The page
-// names Agent 1 "A" and Agent 2 "B".  The colours are those of A_2x4.
 const A2C4N_COLOURS = A2C4_COLOURS;
 const A2C4N_TAGS = [null, 'A1·i', 'A1·ii', 'A1·iii', 'A1·iv', 'A2·I.i', 'A2·I.ii', 'A2·I.iii', 'A2·P', 'A2·F.i', 'A2·F.ii', 'A2·H.i', 'A2·H.ii', 'A2·H.iii'];
 const A2C4N_RULES = [null,
@@ -352,37 +574,24 @@ const A2C4N_RULES = [null,
   'Agent 2, together with Agent 1 on a head vertex that has a head neighbour (a mark): go to the mark',
   'Agent 2, on a head vertex with Agent 1 on a head vertex next door: become init again (clean up the mark) and go back onto Agent 1',
   'Agent 2, together with Agent 1 on a head vertex with no head neighbour: become path'];
-// By key (the name used in requests, `default NAME`): the colour names, the rule descriptions and the letter the paper puts
-// before a rule number (none for A_Gen6; T for the two-agent A_2x5; R for A_2x4, whose cases are named by `tags`).
 const PAPER_ALGOS = {
   agen6: { colours: AGEN6_COLOURS, rules: AGEN6_RULES, prefix: '' },
   atc3: { colours: ATC3_COLOURS, rules: ATC3_RULES, prefix: 'D' },
   ac4: { colours: AC4_COLOURS, rules: AC4_RULES, prefix: 'C' },
   aus5: { colours: AUS5_COLOURS, rules: AUS5_RULES, prefix: 'U' },
-  a2c5: { colours: A2C5_COLOURS, rules: A2C5_RULES, prefix: 'T' }, // two agents, taking turns
-  a2c4: { colours: A2C4_COLOURS, rules: A2C4_RULES, prefix: 'R', tags: A2C4_TAGS }, // two agents, acting together (communicating)
-  a2c4n: { colours: A2C4N_COLOURS, rules: A2C4N_RULES, prefix: 'N', tags: A2C4N_TAGS }, // two agents, separate rule lists (non communicating)
+  a2c5: { colours: A2C5_COLOURS, rules: A2C5_RULES, prefix: 'T' },
+  a2c4: { colours: A2C4_COLOURS, rules: A2C4_RULES, prefix: 'R', tags: A2C4_TAGS },
+  a2c4n: { colours: A2C4N_COLOURS, rules: A2C4N_RULES, prefix: 'N', tags: A2C4N_TAGS },
 };
 function paperAlgo(key) { return Object.prototype.hasOwnProperty.call(PAPER_ALGOS, key) ? PAPER_ALGOS[key] : null; }
-// The label of colour c: its name when the algorithm in use names its colours (a colour beyond its list is unused), else
-// white / colour c.
 function colourLabel(c, algo) { const a = paperAlgo(algo); return a ? a.colours[c] || 'unused' : c === 0 ? 'white' : 'colour ' + c; }
-// The tag of rule n in the ledger: D5, C9, U2 for the rules of Hiraoka et al., r5 for A_Gen6 and for numbers given by code.
 function ruleTag(algo, n) { const a = paperAlgo(algo); return a && a.tags && a.tags[n] ? a.tags[n] : a && a.prefix ? a.prefix + n : 'r' + n; }
-// "a" or "an" before the colour name word ("an init neighbour", "a head neighbour").
 function article(word) { return /^[aeiou]/i.test(word) ? 'an' : 'a'; }
-// What rule n of the algorithm does (null if it has no description).
 function ruleText(algo, n) { const a = paperAlgo(algo); return a && a.rules[n] ? a.rules[n] : null; }
-// The algorithm a piece of code is, by the name its first comment line starts with (the templates do); else null.
 function algoOfCode(code) {
   const m = /^\s*\/\/\s*(A_Gen6|A_TC3|A_C4|A_US5)\b/.exec(code || '');
   return m ? Object.keys(COLOUR_NEED).find((key) => COLOUR_NEED[key].name === m[1]) : null;
 }
-// Exploring in the paper model (Definition 1 of Takahashi et al.) has three parts, kept apart:
-// coverage (every vertex visited), return (the agent is on the start vertex) and termination (it stops).
-// v: { visited, n, cur, start, stopped, cycle }.  The outcome is 'running' until the agent stops or the
-// position repeats; then 'explores' only if it stopped on the start with every vertex visited, else the
-// engine's reasons: 'stopped_early' (unvisited vertices, whatever the place), 'stopped_off_start', 'never_stops'.
 function paperStatus(v) {
   const covered = v.visited === v.n, onStart = v.cur === v.start;
   const termination = v.stopped ? 'stopped' : v.cycle ? 'never' : 'running';
@@ -391,9 +600,6 @@ function paperStatus(v) {
   else if (v.cycle) outcome = 'never_stops';
   return { covered, onStart, termination, outcome };
 }
-// How many colours a rule needs (checked against the engine by testdata/check_wasm_parity.mjs): the algorithms of the
-// papers exactly their number (more colours are left unused), some built-in rules at least so many; the other rules
-// work with any number and are not listed.
 const COLOUR_NEED = {
   a2c5: { n: 5, exact: true, name: 'A_2x5' }, a2c4: { n: 4, exact: true, name: 'A_2x4' }, a2c4n: { n: 4, exact: true, name: 'A_2x4n' },
   agen6: { n: 6, exact: true, name: 'A_Gen6' },
@@ -402,7 +608,6 @@ const COLOUR_NEED = {
   flipsweep5: { n: 5, name: 'flipsweep5' }, flipsweep5d: { n: 5, name: 'flipsweep5d' },
   eat3: { n: 3, name: 'eat3' }, chase3: { n: 3, name: 'chase3' },
 };
-// The hint shown next to the colours picker for `rule` with k colours: its text, and whether k is too few.
 function colourHint(rule, k) {
   const need = COLOUR_NEED[rule];
   if (!need) return null;
@@ -410,20 +615,10 @@ function colourHint(rule, k) {
   if (k < need.n) return { text: `${text} (now ${k})`, warn: true };
   return { text: need.exact && k > need.n ? `${text} (the other ${k - need.n} unused)` : text, warn: false };
 }
-// The rules two agents can run, in the order of the rule chooser: A_2x5 (taking turns, five colours), A_2x4 (acting together = communicating, four
-// colours) and A_2x4n (separate rule lists = non communicating, four colours).
 const TWO_RULES = ['a2c5', 'a2c4', 'a2c4n'];
-// With two agents the number of colours and the rule go together: five colours are A_2x5, four are A_2x4 or A_2x4n (the one in use stays if it is
-// one of them, else A_2x4).  Any other number leaves the rule in use (`current`, a key) as it is; the colour hint says when it has too few.
 function twoRuleForColours(k, current) { const fit = TWO_RULES.filter((rule) => COLOUR_NEED[rule].n === k); return fit.includes(current) ? current : fit[0] || current; }
-// Random graphs, from the families the algorithms of the papers are built for, each inside the next: trees and simple cycles
-// (A_TC3), cacti and graphs whose blocks are cycles or complete bipartite graphs (A_C4), graphs whose blocks are cliques or
-// triangle-free (A_US5), and all connected graphs (A_Gen6).  `from` is the first algorithm guaranteed to explore the family; the
-// ones with more colours are too.  A graph comes back as the text "n 0 u-v,u-v,..." (start vertex 0; 2 to 32 vertices, the
-// engine's limit) and as the list of its edges.  No vertex gets more than 15 neighbours, the engine's limit.
-// rand() returns a number in [0, 1), as Math.random does.
 const RANDOM_GRAPH_MIN = 2, RANDOM_GRAPH_MAX = 32, MAX_DEGREE = 15;
-const RANDOM_FAMILIES = { // kinds: the kinds of block a graph of the family is put together from, with their weights
+const RANDOM_FAMILIES = {
   any: { label: 'connected graph', from: 'A_Gen6', min: 2 },
   ktf: { label: 'graph of clique and triangle-free blocks', from: 'A_US5', min: 2, kinds: { bridge: 2, clique: 3, tfree: 3, cycle: 1 } },
   cb: { label: 'graph of cycle and K(p,q) blocks', from: 'A_C4', min: 2, kinds: { bridge: 2, cycle: 3, kpq: 3 } },
@@ -440,11 +635,7 @@ function randomGraph(n, rand, family = 'any') {
   if (family === 'cycle') return graphResult(n, Array.from({ length: n }, (_, i) => (i + 1 < n ? [i, i + 1] : [0, n - 1])));
   return randomBlockGraph(n, rand, fam.kinds);
 }
-// The fewest new vertices a block of each kind brings (the vertex it is attached at exists already).
 const BLOCK_MIN_NEW = { bridge: 1, cycle: 2, clique: 2, kpq: 3, tfree: 3 };
-// A block of `kind` that brings at most `room` new vertices, on local vertices 0 (where it is attached) and 1..t: { t, edges }.
-// bridge: one edge.  cycle: 3 to 8 vertices.  clique: K3 to K5.  kpq: the complete bipartite K(p,q), p and q from 2 to 4, vertex 0
-// on the side of p.  tfree: a cycle of 4 to 7 vertices with random chords that make no triangle.
 function randomBlock(kind, room, rand) {
   const pick = (m) => Math.floor(rand() * m), between = (lo, hi) => lo + pick(hi - lo + 1), edges = [];
   if (kind === 'bridge') return { t: 1, edges: [[0, 1]] };
@@ -453,7 +644,7 @@ function randomBlock(kind, room, rand) {
     const adj = Array.from({ length: m }, () => new Set());
     for (let i = 0; i < m; i++) { const j = (i + 1) % m; edges.push([i, j]); adj[i].add(j); adj[j].add(i); }
     if (kind === 'tfree') {
-      for (let tries = 0; tries < m; tries++) { // a chord, unless its two ends have a neighbour in common (that would be a triangle)
+      for (let tries = 0; tries < m; tries++) {
         const a = pick(m), b = pick(m);
         if (a !== b && !adj[a].has(b) && ![...adj[a]].some((x) => adj[b].has(x))) { edges.push([a, b]); adj[a].add(b); adj[b].add(a); }
       }
@@ -465,24 +656,21 @@ function randomBlock(kind, room, rand) {
     for (let i = 0; i < m; i++) for (let j = i + 1; j < m; j++) edges.push([i, j]);
     return { t: m - 1, edges };
   }
-  const p = between(2, Math.min(4, room - 1)), q = between(2, Math.min(4, room + 1 - p)); // kpq: p + q - 1 <= room
+  const p = between(2, Math.min(4, room - 1)), q = between(2, Math.min(4, room + 1 - p));
   for (let i = 0; i < p; i++) for (let j = 0; j < q; j++) edges.push([i, p + j]);
   return { t: p + q - 1, edges };
 }
-// A graph of exactly n vertices put together block by block: vertex 0 first, then blocks of the given kinds (weights), each
-// attached at a random vertex that has room for it and bringing its other vertices with it, until n are placed.  The blocks of
-// the result are exactly the blocks that were attached.
 function randomBlockGraph(n, rand, kinds) {
   const pick = (m) => Math.floor(rand() * m), deg = new Array(n).fill(0), edges = [];
   let count = 1;
   while (count < n) {
-    const room = n - count, names = Object.keys(kinds).filter((kind) => BLOCK_MIN_NEW[kind] <= room); // bridge always fits
+    const room = n - count, names = Object.keys(kinds).filter((kind) => BLOCK_MIN_NEW[kind] <= room);
     let draw = rand() * names.reduce((sum, kind) => sum + kinds[kind], 0), kind = names[names.length - 1];
     for (const name of names) { if (draw < kinds[name]) { kind = name; break; } draw -= kinds[name]; }
     let block = randomBlock(kind, room, rand);
     const open = (extra) => { const list = []; for (let u = 0; u < count; u++) if (deg[u] + extra <= MAX_DEGREE) list.push(u); return list; };
     let spots = open(block.edges.filter(([a, b]) => a === 0 || b === 0).length);
-    if (spots.length === 0) { block = { t: 1, edges: [[0, 1]] }; spots = open(1); } // no vertex has room for the block: a pendant vertex
+    if (spots.length === 0) { block = { t: 1, edges: [[0, 1]] }; spots = open(1); }
     const at = spots[pick(spots.length)], id = (local) => (local === 0 ? at : count + local - 1);
     for (const [a, b] of block.edges) { const u = id(a), v = id(b); deg[u]++; deg[v]++; edges.push([Math.min(u, v), Math.max(u, v)]); }
     count += block.t;
@@ -493,7 +681,7 @@ function randomConnectedGraph(n, rand) {
   const pick = (m) => Math.floor(rand() * m), deg = new Array(n).fill(0), seen = new Set(), edges = [];
   const key = (u, v) => Math.min(u, v) * n + Math.max(u, v);
   const add = (u, v) => { seen.add(key(u, v)); deg[u]++; deg[v]++; edges.push([Math.min(u, v), Math.max(u, v)]); };
-  for (let v = 1; v < n; v++) { // some earlier vertex always has room: a tree on v vertices has degrees summing to 2(v-1) < 15v
+  for (let v = 1; v < n; v++) {
     const open = []; for (let u = 0; u < v; u++) if (deg[u] < MAX_DEGREE) open.push(u);
     add(open[pick(open.length)], v);
   }
@@ -503,9 +691,6 @@ function randomConnectedGraph(n, rand) {
   }
   return graphResult(n, edges);
 }
-// Where to draw the vertices so the graph can be read: 300 rounds of the Fruchterman-Reingold spring layout (every pair
-// of vertices pushes apart, every edge pulls together, the moves cool down) in a w by h box, starting from a circle
-// shaken a little with rand().  Returns [[x, y], ...], inside the box.
 function springLayout(n, edges, w, h, rand) {
   const k = 0.8 * Math.sqrt(w * h / n), pos = [];
   for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + 2 * Math.PI * i / n; pos.push([w / 2 + 0.4 * w * Math.cos(a) + (rand() - 0.5) * k * 0.2, h / 2 + 0.4 * h * Math.sin(a) + (rand() - 0.5) * k * 0.2]); }
@@ -526,8 +711,7 @@ function springLayout(n, edges, w, h, rand) {
       pos[i][1] = Math.min(h, Math.max(0, pos[i][1] + move[i][1] / len * step));
     }
   }
-  // the spring layout can leave vertices touching, or two on one spot where the box edge pins them: push such pairs apart
-  const gap = 44; // a vertex is 36 wide
+  const gap = 44;
   for (let round = 0; round < 200; round++) {
     let moved = false;
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
@@ -543,11 +727,6 @@ function springLayout(n, edges, w, h, rand) {
   }
   return pos;
 }
-// The part of the 1000 x 640 canvas where a random graph puts its vertices, as { x, y, w, h }: the usual margins, pushed in
-// so that no vertex, with its halo (34 units), lies under the legend (top right) or the hint (bottom left), which are
-// drawn over the canvas.  `cover` lists the rectangles they cover, in canvas units ({ left, top, right, bottom }): one
-// in the upper half pushes the top edge down, one in the lower half pushes the bottom edge up, and one beside the
-// area (the canvas is letterboxed when the window is wide) is ignored.  If that leaves too little room, the margins alone.
 function layoutArea(cover) {
   const H = 640, X0 = 50, X1 = 950, CLEAR = 42;
   let top = 40, bottom = H - 40;
@@ -559,19 +738,12 @@ function layoutArea(cover) {
   if (bottom - top < 250) { top = 40; bottom = H - 40; }
   return { x: X0, y: top, w: X1 - X0, h: bottom - top };
 }
-// How many steps a play tick owes: one for every `interval` ms since the play's clock, at least one and at most `cap`.  A tick
-// that comes late (a browser slows a tab nobody is looking at) then catches up instead of letting the play crawl.
 function stepsDue(elapsed, interval, cap) {
   const n = Math.floor(elapsed / interval);
   return Number.isFinite(n) ? Math.min(cap, Math.max(1, n)) : 1;
 }
-// A tree drawn as a tree: the root (the start vertex) at the top, its children in a row below it, theirs below that, level by
-// level.  The leaves stand side by side in the order a depth-first walk meets them and every other vertex is centred above its
-// children, so no two vertices of a level meet and a parent is always above its children.  w by h is the box; the result is
-// [[x, y], ...] or null.  If the vertices of a level crowd one another, every second one of that level is dropped a little (a
-// zigzag); if that leaves no room either (a tree too wide or too deep for the box), null: the caller draws it another way.
 function treeLayout(n, edges, w, h, root = 0) {
-  const GAP = 40; // closest two vertices may be: a vertex is 36 wide
+  const GAP = 40;
   if (edges.length !== n - 1) return null;
   const adj = Array.from({ length: n }, () => []);
   for (const [u, v] of edges) { adj[u].push(v); adj[v].push(u); }
@@ -579,16 +751,16 @@ function treeLayout(n, edges, w, h, root = 0) {
   for (let i = 0; i < order.length; i++) {
     for (const v of adj[order[i]].sort((a, b) => a - b)) if (!seen.has(v)) { seen.add(v); depth[v] = depth[order[i]] + 1; kids[order[i]].push(v); order.push(v); }
   }
-  if (order.length !== n) return null; // not connected, so not a tree
+  if (order.length !== n) return null;
   const slot = new Array(n).fill(0);
   let leaves = 0;
   const place = (u) => { if (kids[u].length === 0) { slot[u] = leaves++; return; } kids[u].forEach(place); slot[u] = (slot[kids[u][0]] + slot[kids[u][kids[u].length - 1]]) / 2; };
   place(root);
   const maxDepth = Math.max(...depth), rank = new Array(n).fill(0);
   for (let d = 0; d <= maxDepth; d++) order.filter((v) => depth[v] === d).sort((a, b) => slot[a] - slot[b]).forEach((v, i) => { rank[v] = i; });
-  const attempt = (zig) => { // zig: how far every second vertex of a level is dropped
+  const attempt = (zig) => {
     const spacing = maxDepth > 0 ? (h - zig) / maxDepth : 0;
-    if (zig > 0 && spacing <= zig) return null; // a dropped vertex would sit below its children
+    if (zig > 0 && spacing <= zig) return null;
     const pos = Array.from({ length: n }, (_, v) => [leaves > 1 ? slot[v] * w / (leaves - 1) : w / 2, (maxDepth > 0 ? depth[v] * spacing : h / 2) + (rank[v] % 2 === 1 ? zig : 0)]);
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (Math.hypot(pos[i][0] - pos[j][0], pos[i][1] - pos[j][1]) < GAP) return null;
     return pos;
@@ -596,6 +768,23 @@ function treeLayout(n, edges, w, h, root = 0) {
   return attempt(0) || attempt(GAP);
 }
 // </page-logic>
+
+// ------------------------------------------------------------ kit shell setup (browser only)
+let toast = () => {}, tip = { show() {}, hide() {} }, inspector = null, theme = null, shortcuts = null, embedDialog = null, host = null;
+let selectedNode = null;
+let readyResolve = () => {};
+const readyPromise = new Promise((r) => { readyResolve = r; });
+
+if (KIT && KIT.renderIcons) {
+  KIT.renderIcons();
+  toast = KIT.createToast($('#toast'));
+  tip = KIT.createTip($('#tip'));
+  inspector = KIT.createInspector($('#inspector'), {
+    noun: 'vertex',
+    onClose: () => { selectedNode = null; inspector.show(false); renderGraph(); },
+    onCenter: () => { toast(`Vertex ${selectedNode}`); },
+  });
+}
 
 // ------------------------------------------------------------ engine (wasm)
 function b64ToBytes(b64) { const bin = atob(b64); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out.buffer; }
@@ -621,10 +810,9 @@ try {
   bytes = await wasmBytes();
   const { instance } = await WebAssembly.instantiate(bytes, {});
   engine = makeCaller(instance.exports);
-  $('#wasm-status').textContent = `engine ready (${(bytes.byteLength / 1024).toFixed(0)} KB of WebAssembly)`;
-} catch (e) { $('#wasm-status').textContent = 'engine failed to load: ' + e.message; }
+  $('#wasm-status').textContent = `engine ready (${(bytes.byteLength / 1024).toFixed(0)} KB)`;
+} catch (e) { $('#wasm-status').textContent = 'engine failed: ' + e.message; }
 
-// the exact game runs in a worker so the page stays responsive and can cancel
 const workerSrc = `
 let call = null;
 function makeCaller(exports){ const enc=new TextEncoder(), dec=new TextDecoder(); return (text)=>{ const b=enc.encode(text); const p=exports.alloc(b.length); new Uint8Array(exports.memory.buffer,p,b.length).set(b); const o=exports.run(p,b.length); const n=new DataView(exports.memory.buffer).getUint32(o,true); const s=dec.decode(new Uint8Array(exports.memory.buffer,o+4,n)); exports.free_result(o); exports.dealloc(p,b.length); return s; }; }
@@ -643,20 +831,19 @@ if (bytes) startWorker();
 function runInWorker(text) { return new Promise(async (res) => { await workerReady; const id = ++jobId; pending.set(id, res); worker.postMessage({ type: 'run', id, text }); }); }
 
 // ------------------------------------------------------------ embedding
-// ?embed=1 (or being inside a frame with ?embed unset): the page is a component of another page.  It neither restores
-// nor saves the visitor's own workbench (localStorage), and answers the frame API (see the end of this script).
-const URLP = typeof location === 'undefined' ? new Map() : new URLSearchParams(location.search); // a Map where there is no page address (the Node checks)
-const IN_FRAME = typeof window !== 'undefined' && (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+const URLP = typeof location === 'undefined' ? new Map() : new URLSearchParams(location.search);
+const IN_FRAME = HAS_WIN && (() => { try { return window.self !== window.top; } catch { return true; } })();
 const EMBED = URLP.has('embed') ? URLP.get('embed') !== '0' : IN_FRAME;
 
 // ------------------------------------------------------------ state
 const state = {
-  k: 5, nodes: [], edges: [], start: 0, mode: 'node', edgeFrom: null, drag: null,
-  agents: 1, back: null, // agents: 1 or 2; back: the one-agent colours, rule and code, kept while two agents are chosen
-  twoRule: 'a2c5',       // the built-in rule two agents run: a2c5 (take turns), a2c4 (act together: communicating) or a2c4n (separate rule lists: non communicating); state.def holds it while agents is 2
-  table: new Map(), // rowText -> {paint, target}
+  k: 5, nodes: [], edges: [], dirEdges: new Set(), start: 0, mode: 'node', edgeFrom: null, drag: null,
+  agents: 1, back: null,
+  twoRule: 'a2c5',
+  directed: false, timing: 'sync', faults: '', whiteboard: 0,
+  table: new Map(),
   def: 'none', sweep: [0, 4, 0],
-  algo: null, // {src, table: Map, maxDeg, errors}
+  algo: null,
   algoSrc: '',
   play: null, replay: null, playing: false, tickAt: 0, stale: false, defining: null,
 };
@@ -669,12 +856,9 @@ const PRESETS = {
   c4p: { text: '6 0 0-4,1-5,2-4,2-5,3-4,3-5', k: 3 },
   ladder4: { text: '10 0 0-1,1-2,2-3,4-5,5-6,6-7,0-4,1-5,2-6,3-7,0-8,7-9', k: 5,
     coords: [[200,250],[400,250],[600,250],[800,250],[200,450],[400,450],[600,450],[800,450],[80,130],[920,570]], box: [1000, 640] },
-  // A_Gen6 (paper model): the graphs of the hand traces, each with the rule chosen and six colours
   agen6path: { text: '3 0 0-1,1-2', k: 6, def: 'agen6', coords: [[200,320],[500,320],[800,320]], box: [1000, 640] },
   agen6triangle: { text: '3 0 0-1,1-2,0-2', k: 6, def: 'agen6', coords: [[500,170],[280,470],[720,470]], box: [1000, 640] },
   agen6tree: { text: '4 0 0-1,0-2,1-3', k: 6, def: 'agen6', coords: [[250,320],[500,190],[500,450],[750,190]], box: [1000, 640] },
-  // A_TC3, A_C4 and A_US5 (Hiraoka et al.): a graph of each one's class, with the rule chosen and its colours.  The two
-  // A_C4 graphs are the ones of Figure 2 of the paper.
   atc3cycle: { text: '5 0 0-1,1-2,2-3,3-4,0-4', k: 3, def: 'atc3', coords: [[500,90],[719,249],[635,515],[365,515],[281,249]], box: [1000, 640] },
   atc3tree: { text: '7 0 0-1,0-2,1-3,1-4,2-5,2-6', k: 3, def: 'atc3', coords: [[500,90],[280,260],[720,260],[170,450],[390,450],[610,450],[830,450]], box: [1000, 640] },
   ac4fig2a: { text: '5 0 0-1,1-2,2-3,3-4,1-4', k: 4, def: 'ac4', coords: [[130,320],[330,320],[500,170],[670,320],[500,470]], box: [1000, 640] },
@@ -683,41 +867,61 @@ const PRESETS = {
   aus5k4tail: { text: '6 0 0-1,0-2,0-3,1-2,1-3,2-3,2-4,4-5', k: 5, def: 'aus5', coords: [[150,170],[450,170],[450,470],[150,470],[650,320],[850,320]], box: [1000, 640] },
 };
 PRESETS.agen6sketch1 = { ...PRESETS.sketch1, k: 6, def: 'agen6' };
-// A_2x5, two agents: the hand-trace path (17 steps), the diamond (K4 minus an edge, from a vertex of degree 2: the smallest graph outside A_US5's
-// class, which fails on it with one agent), K4 and Sketch I.  Each brings two agents and five colours.
 PRESETS.a2path = { text: '3 0 0-1,1-2', k: 5, def: 'a2c5', agents: 2, coords: [[200,320],[500,320],[800,320]], box: [1000, 640] };
 PRESETS.a2diamond = { text: '4 2 0-1,0-2,0-3,1-2,1-3', k: 5, def: 'a2c5', agents: 2, coords: [[500,170],[500,470],[200,320],[800,320]], box: [1000, 640] };
 PRESETS.a2k4 = { text: '4 0 0-1,0-2,0-3,1-2,1-3,2-3', k: 5, def: 'a2c5', agents: 2, coords: [[300,170],[700,170],[700,470],[300,470]], box: [1000, 640] };
 PRESETS.a2sketch1 = { ...PRESETS.sketch1, k: 5, def: 'a2c5', agents: 2 };
-// A_2x4, two agents acting together, four colours: the path, the triangle with two leaves (the run that uses the most rules), the diamond
-// from a tip (the graph the older 21-rule sheet got stuck on) and the wheel on five vertices (every case of the sheet fires on it).
 PRESETS.a4path = { text: '3 0 0-1,1-2', k: 4, def: 'a2c4', agents: 2, coords: [[200,320],[500,320],[800,320]], box: [1000, 640] };
 PRESETS.a4rich = { text: '5 2 0-1,0-2,0-4,1-2,1-3', k: 4, def: 'a2c4', agents: 2, coords: [[330,250],[670,250],[500,470],[880,170],[120,170]], box: [1000, 640] };
 PRESETS.a4diamond = { text: '4 2 0-1,0-2,0-3,1-2,1-3', k: 4, def: 'a2c4', agents: 2, coords: [[500,170],[500,470],[200,320],[800,320]], box: [1000, 640] };
 PRESETS.a4wheel = { text: '5 4 0-1,0-2,0-3,0-4,1-3,1-4,2-3,2-4', k: 4, def: 'a2c4', agents: 2, coords: [[500,320],[500,110],[500,530],[760,320],[240,320]], box: [1000, 640] };
-// A_2x4n, two agents that do not communicate, four colours: the path (10 of the 13 rules fire), the triangle (the smallest graph on which all 13 fire:
-// the probed vertex touches the path twice, is marked head, and the mark is cleaned up), the triangle with a pendant vertex, the diamond and the wheel.
 PRESETS.a4npath = { text: '3 0 0-1,1-2', k: 4, def: 'a2c4n', agents: 2, coords: [[200,320],[500,320],[800,320]], box: [1000, 640] };
 PRESETS.a4ntri = { text: '3 0 0-1,1-2,0-2', k: 4, def: 'a2c4n', agents: 2, coords: [[500,170],[280,470],[720,470]], box: [1000, 640] };
 PRESETS.a4ntail = { text: '4 0 0-1,1-2,0-2,2-3', k: 4, def: 'a2c4n', agents: 2, coords: [[300,470],[300,170],[600,320],[850,320]], box: [1000, 640] };
 PRESETS.a4ndiamond = { text: '4 2 0-1,0-2,0-3,1-2,1-3', k: 4, def: 'a2c4n', agents: 2, coords: [[500,170],[500,470],[200,320],[800,320]], box: [1000, 640] };
 PRESETS.a4nwheel = { text: '5 4 0-1,0-2,0-3,0-4,1-3,1-4,2-3,2-4', k: 4, def: 'a2c4n', agents: 2, coords: [[500,320],[500,110],[500,530],[760,320],[240,320]], box: [1000, 640] };
 
-function graphText() { return `${state.nodes.length} ${state.start} ${state.edges.map(([u, v]) => u + '-' + v).join(',')}`; }
-function adjOf(v) { const out = []; for (const [a, b] of state.edges) { if (a === v) out.push(b); else if (b === v) out.push(a); } return out; }
+function graphText() {
+  return `${state.nodes.length} ${state.start} ${state.edges.map(([u, v], i) => (state.dirEdges.has(i) ? `${u}->${v}` : `${u}-${v}`)).join(',')}`;
+}
+function adjOf(v) {
+  const out = [];
+  state.edges.forEach(([a, b], i) => {
+    if (a === v) out.push(b);
+    else if (b === v && !state.dirEdges.has(i)) out.push(a);
+  });
+  return out;
+}
 function hasEdge(u, v) { return state.edges.some(([a, b]) => (a === u && b === v) || (a === v && b === u)); }
 function loadGraphText(text, coords, box) {
   const parts = text.trim().split(/\s+/); const n = +parts[0], s = +parts[1] || 0;
   if (!(n >= 1 && n <= 32)) throw new Error('n must be between 1 and 32');
-  const edges = [];
-  if (parts[2]) for (const e of parts[2].split(',')) { if (!e) continue; const [u, v] = e.split('-').map(Number); if (!(u >= 0 && u < n && v >= 0 && v < n && u !== v)) throw new Error('bad edge ' + e); if (!edges.some(([a, b]) => (a === u && b === v) || (a === v && b === u))) edges.push([Math.min(u, v), Math.max(u, v)]); }
+  const edges = [], dirEdges = new Set();
+  let sawDir = false;
+  if (parts[2]) {
+    for (const e of parts[2].split(',')) {
+      if (!e) continue;
+      const isDir = e.includes('->');
+      const [u, v] = (isDir ? e.split('->') : e.split('-')).map(Number);
+      if (!(u >= 0 && u < n && v >= 0 && v < n && u !== v)) throw new Error('bad edge ' + e);
+      if (isDir) {
+        sawDir = true;
+        if (!edges.some(([a, b], idx) => a === u && b === v && dirEdges.has(idx))) {
+          dirEdges.add(edges.length);
+          edges.push([u, v]);
+        }
+      } else if (!edges.some(([a, b]) => (a === u && b === v) || (a === v && b === u))) {
+        edges.push([Math.min(u, v), Math.max(u, v)]);
+      }
+    }
+  }
   const nodes = [];
   if (coords) { const [bw, bh] = box; const sc = Math.min(900 / bw, 560 / bh); for (const [x, y] of coords) nodes.push({ x: 50 + x * sc, y: 40 + y * sc }); }
   else for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + 2 * Math.PI * i / n; nodes.push({ x: 500 + 250 * Math.cos(a), y: 320 + 240 * Math.sin(a) }); }
-  state.nodes = nodes; state.edges = edges; state.start = s < n ? s : 0; state.edgeFrom = null;
+  state.nodes = nodes; state.edges = edges; state.dirEdges = dirEdges; state.start = s < n ? s : 0; state.edgeFrom = null;
+  if (sawDir) { state.directed = true; const cb = $('#opt-directed'); if (cb) cb.checked = true; }
   forgetAnalysis(); resetPlay(); save(); render();
 }
-// The rectangles the legend and the hint cover, in canvas (svg) units: they are drawn over the canvas, not in it.
 function canvasCover() {
   const out = [], canvas = $('#svg');
   try {
@@ -727,27 +931,20 @@ function canvasCover() {
       const b = $(id).getBoundingClientRect(), p = toCanvas(b.left, b.top), q = toCanvas(b.right, b.bottom);
       if ([p.x, p.y, q.x, q.y].every(Number.isFinite)) out.push({ left: p.x, top: p.y, right: q.x, bottom: q.y });
     }
-  } catch (e) { /* nothing to measure: the margins alone */ }
+  } catch {}
   return out;
 }
-// The "random graph" option: replaces the canvas with a new random graph of the chosen family and size.  The rule,
-// the colours and the rows in use are left as they are.
 function makeRandomGraph() {
   const family = $('#rfam').value || 'any';
   let g; try { g = randomGraph(Number($('#rn').value), Math.random, family); } catch (err) { alert(err.message); return; }
-  // Load the graph first: that draws the new play state, which can change the size of the canvas box (it does in the
-  // stacked layout of a narrow window), and the legend and the hint are fixed to the corners of that box.  Only then
-  // are they measured, and the vertices placed where neither covers them.
   loadGraphText(g.text);
   const area = layoutArea(canvasCover());
-  // a tree is drawn as a tree (the root, the start vertex, at the top); every other graph, and a tree too wide or deep for that, by springs
   const pos = (family === 'tree' && treeLayout(g.n, g.edges, area.w, area.h)) || springLayout(g.n, g.edges, area.w, area.h, Math.random);
   state.nodes = pos.map(([x, y]) => ({ x: area.x + x, y: area.y + y }));
   save(); render();
 }
 
 // ------------------------------------------------------------ rule table helpers
-// action targets: a colour, -1 = stay, -2 = stop (paper model)
 function targetText(t) { return t === -1 ? 'stay' : t === -2 ? 'stop' : t; }
 function handTableText() { return [...state.table.entries()].sort().map(([r, a]) => `${r} ${a.paint}>${targetText(a.target)}`).join('\n'); }
 function tableText() {
@@ -969,14 +1166,13 @@ if (has(W)) return { paint: own, target: W };
 return { paint: own, target: 'stay' };`,
 };
 function defaultAsSource() {
-  // the code of the rule chosen in "answered by", sweep parameters included
   if (state.def === 'sweep') return sweepSource(state.sweep[0], state.sweep[1], state.sweep[2], `sweep(c${state.sweep[0]},t${state.sweep[1]},p${state.sweep[2]})`);
   if (state.def === 'sigma') return sweepSource(0, 4, 0, 'sweep(c0,t4,p0) = sigma*');
   if (state.def === 'chasewhite') return ALGO_TEMPLATES.chase;
   return ALGO_TEMPLATES[state.def] || ALGO_TEMPLATES.blank;
 }
 function compileAlgo(src, k, maxDeg) {
-  const f = new Function('own', 'bag', 'k', 'deg', 'has', 'nxt', 'prv', 'W', src); // throws on a syntax error
+  const f = new Function('own', 'bag', 'k', 'deg', 'has', 'nxt', 'prv', 'W', src);
   const table = new Map(), errors = [];
   const nxt = (c) => (c === 0 ? 1 : (c % (k - 1)) + 1), prv = (c) => (c <= 1 ? k - 1 : c - 1);
   forEachRow(k, maxDeg, (own, cnt) => {
@@ -984,17 +1180,16 @@ function compileAlgo(src, k, maxDeg) {
     const bag = cnt.slice(), has = (c) => Number.isInteger(c) && c >= 0 && c < k && bag[c] > 0, deg = bag.reduce((a, b) => a + b, 0);
     let out;
     try { out = f(own, bag, k, deg, has, nxt, prv, 0); } catch (e) { if (errors.length < 5) errors.push(`${rowText}: ${e.message}`); return; }
-    if (out === null) return; // no rule for this row: it stays undefined
+    if (out === null) return;
     let paint, target, rule;
     if (Array.isArray(out)) [paint, target] = out; else if (out && typeof out === 'object') ({ paint, target, rule } = out); else { if (errors.length < 5) errors.push(`${rowText}: returned ${JSON.stringify(out)}, expected { paint, target }`); return; }
     if (target === 'stay' || target === undefined || target === null) target = -1; else if (target === 'stop') target = -2;
     if (!(Number.isInteger(paint) && paint >= 0 && paint < k) || !(target === -1 || target === -2 || (Number.isInteger(target) && target >= 0 && target < k))) { if (errors.length < 5) errors.push(`${rowText}: paint ${paint}, target ${target} are not colours below ${k}`); return; }
-    table.set(rowText, Number.isInteger(rule) ? { paint, target, rule } : { paint, target }); // rule: the paper's rule number, if the code gives one
+    table.set(rowText, Number.isInteger(rule) ? { paint, target, rule } : { paint, target });
   });
   return { src, table, maxDeg, k, errors, stops: [...table.values()].some((a) => a.target === -2) };
 }
 function ensureAlgo() {
-  // recompile when the palette or the graph's largest degree changed
   if (!state.algoSrc) { state.algo = null; return; }
   const d = maxDegree();
   if (state.algo && state.algo.k === state.k && state.algo.maxDeg >= d && state.algo.src === state.algoSrc) return;
@@ -1002,11 +1197,9 @@ function ensureAlgo() {
 }
 function parseTableText(text) {
   const m = new Map();
-  for (let line of text.split('\n')) { line = line.split('#')[0].trim(); if (!line) continue; const [r, a] = line.split(/\s+/); if (!r || !a) throw new Error('bad line: ' + line); const [p, t] = a.split('>'); if (!/^\d+\.[0-9a-f]+$/.test(r) || p === undefined || t === undefined) throw new Error('bad line: ' + line); m.set(r, { paint: +p, target: t === 'stay' || t === 's' ? -1 : t === 'stop' ? -2 : +t }); }
+  for (let line of text.split('\n')) { line = line.split('#')[0].trim(); if (!line) continue; const [r, a] = line.split(/\s+/); if (!r || !a) throw new Error('bad line: ' + line); const [p, t] = a.split('>'); if (!/^\d+\.[0-9a-f]+(@\d+)?$/.test(r) || p === undefined || t === undefined) throw new Error('bad line: ' + line); m.set(r, { paint: +p, target: t === 'stay' || t === 's' ? -1 : t === 'stop' ? -2 : +t }); }
   return m;
 }
-// Does a rule in use stop?  Asked with every request, so cached: the compiled code is scanned once when it is compiled,
-// the hand table once after each change (every change calls save(), which clears the cache).
 function usesStop() {
   ensureAlgo();
   if (state.tableStops === undefined) state.tableStops = [...state.table.values()].some((a) => a.target === -2);
@@ -1014,19 +1207,25 @@ function usesStop() {
 }
 function defaultName() { return state.def === 'sweep' ? `sweep:${state.sweep.join(',')}` : state.def; }
 function requestText(cmd, extra) {
-  if (state.agents === 2) { // two agents: a built-in rule (A_2x5 or A_2x4, state.def), no table, always the paper model
-    let s = `cmd ${cmd}\nagents 2\nk ${state.k}\ngraph ${graphText()}\ndefault ${state.def}\n`;
+  const optLines = () => {
+    let o = '';
+    if (state.directed) o += 'directed 1\n';
+    if (state.whiteboard > 0) o += `whiteboard ${state.whiteboard}\n`;
+    if (state.agents === 2 && state.timing === 'async') o += 'timing async\n';
+    if (state.faults) o += `faults ${state.faults}\n`;
+    return o;
+  };
+  if (state.agents === 2) {
+    let s = `cmd ${cmd}\nagents 2\nk ${state.k}\ngraph ${graphText()}\ndefault ${state.def}\n` + optLines();
     for (const [key, val] of Object.entries(extra || {})) s += `${key} ${val}\n`;
     return s;
   }
-  let s = `cmd ${cmd}\nk ${state.k}\ngraph ${graphText()}\ndefault ${defaultName()}\n`;
+  let s = `cmd ${cmd}\nk ${state.k}\ngraph ${graphText()}\ndefault ${defaultName()}\n` + optLines();
   for (const [key, val] of Object.entries(extra || {})) s += `${key} ${val}\n`;
-  if (usesStop()) s += 'model paper\n'; // a rule that can stop is judged by the paper's model (default agen6 implies it in the engine)
+  if (usesStop()) s += 'model paper\n';
   s += 'table\n' + tableText() + '\nend\n';
   return s;
 }
-// Two agents: a row reads own.bag@p, where p says where the other agent is: h on this vertex, a colour digit for the neighbour holding
-// it, - not next door.  The chips show the own colour and the neighbours (the partner's vertex included), then the partner.
 function bagChips(rowText) {
   const [main, partner] = rowText.split('@');
   const [own, bag] = main.split('.'); let s = `<span class="chips" title="own colour"><i style="background:${palOf(+own)}"></i></span> · <span class="chips" title="neighbours">`;
@@ -1036,39 +1235,47 @@ function bagChips(rowText) {
   return s;
 }
 
-// ------------------------------------------------------------ persistence (per-browser convenience only)
-function save() { state.tableStops = undefined; if (EMBED) return; try { localStorage.setItem('cew.state', JSON.stringify({ k: state.k, nodes: state.nodes, edges: state.edges, start: state.start, table: [...state.table.entries()], def: state.def, sweep: state.sweep, algoSrc: state.algoSrc, agents: state.agents, back: state.back, twoRule: state.twoRule })); } catch (e) { /* storage unavailable */ } }
+// ------------------------------------------------------------ persistence
+function save() { state.tableStops = undefined; if (EMBED) return; try { localStorage.setItem('cew.state', JSON.stringify({ k: state.k, nodes: state.nodes, edges: state.edges, dirEdges: [...state.dirEdges], start: state.start, table: [...state.table.entries()], def: state.def, sweep: state.sweep, algoSrc: state.algoSrc, agents: state.agents, back: state.back, twoRule: state.twoRule, directed: state.directed, timing: state.timing, faults: state.faults, whiteboard: state.whiteboard })); } catch {} }
 function restore() {
-  try { const s = JSON.parse(localStorage.getItem('cew.state') || 'null'); if (!s || !s.nodes || !s.nodes.length) return false; state.k = s.k || 5; state.nodes = s.nodes; state.edges = s.edges || []; state.start = s.start || 0; state.table = new Map(s.table || []); state.def = s.def || 'none'; state.sweep = s.sweep || [0, 4, 0]; state.algoSrc = s.algoSrc || ''; state.agents = s.agents === 2 ? 2 : 1; state.back = s.back || null; state.twoRule = TWO_RULES.includes(s.twoRule) ? s.twoRule : 'a2c5'; if (state.agents === 2) { state.def = state.twoRule; state.algoSrc = ''; if (twoRuleForColours(state.k, state.def) !== state.def) state.k = COLOUR_NEED[state.def].n; } return true; } catch (e) { return false; }
+  try {
+    const s = JSON.parse(localStorage.getItem('cew.state') || 'null');
+    if (!s || !s.nodes || !s.nodes.length) return false;
+    state.k = s.k || 5; state.nodes = s.nodes; state.edges = s.edges || []; state.dirEdges = new Set(s.dirEdges || []); state.start = s.start || 0;
+    state.table = new Map(s.table || []); state.def = s.def || 'none'; state.sweep = s.sweep || [0, 4, 0]; state.algoSrc = s.algoSrc || '';
+    state.agents = s.agents === 2 ? 2 : 1; state.back = s.back || null; state.twoRule = TWO_RULES.includes(s.twoRule) ? s.twoRule : 'a2c5';
+    state.directed = Boolean(s.directed); state.timing = s.timing === 'async' ? 'async' : 'sync'; state.faults = s.faults || ''; state.whiteboard = Number(s.whiteboard) || 0;
+    if (state.agents === 2) { state.def = state.twoRule; state.algoSrc = ''; if (twoRuleForColours(state.k, state.def) !== state.def) state.k = COLOUR_NEED[state.def].n; }
+    return true;
+  } catch { return false; }
 }
 
 // ------------------------------------------------------------ play
 function resetPlay() {
   stopPlay();
   const n = state.nodes.length;
-  // cur: the agent, or agent A when there are two; cur2: agent B; term: whether A and B have stopped (two agents)
-  state.play = n ? { colours: new Array(n).fill(0), cur: state.start, cur2: state.start, term: [false, false], vis: new Set([state.start]), steps: [], seen: new Map(), pending: null, done: null, lastEdge: null, history: [] } : null;
+  state.play = n ? { colours: new Array(n).fill(0), wb: new Array(n).fill(0), cur: state.start, cur2: state.start, term: [false, false], vis: new Set([state.start]), steps: [], seen: new Map(), pending: null, done: null, lastEdge: null, history: [] } : null;
   state.replay = null; state.defining = null;
   if (state.play) computePending();
 }
-function posKey(p) { return p.colours.join(',') + '|' + p.cur + '|' + [...p.vis].sort((a, b) => a - b).join(',') + (state.agents === 2 ? '|' + p.cur2 + '|' + (p.term[0] ? 1 : 0) + (p.term[1] ? 1 : 0) : ''); }
-// The paper model (a rule that can stop, or one of the algorithms of the papers): exploring also needs the agent to return
-// to the start and stop, so reaching the last vertex does not end the play; the classic game ends there.
+function posKey(p) { return p.colours.join(',') + '|' + p.cur + '|' + [...p.vis].sort((a, b) => a - b).join(',') + (state.whiteboard > 0 ? '|' + p.wb.join(',') : '') + (state.agents === 2 ? '|' + p.cur2 + '|' + (p.term[0] ? 1 : 0) + (p.term[1] ? 1 : 0) : ''); }
 function paperMode() { return paperAlgo(state.def) !== null || usesStop(); }
 function computePending() {
   const p = state.play; p.pending = null;
   const two = state.agents === 2, unvisited = () => [...Array(state.nodes.length).keys()].filter((v) => !p.vis.has(v));
   if (!paperMode() && p.vis.size === state.nodes.length) { p.done = { kind: 'explored' }; return; }
-  if (two && p.term[0] && p.term[1]) { p.done = { kind: 'stopped', unvisited: unvisited() }; return; } // both agents have stopped
+  if (two && p.term[0] && p.term[1]) { p.done = { kind: 'stopped', unvisited: unvisited() }; return; }
   const key = posKey(p);
   if (p.seen.has(key)) { p.done = { kind: 'confined', repeatAt: p.seen.get(key), unvisited: unvisited() }; return; }
   p.seen.set(key, p.steps.length);
   if (!engine) return;
-  const r = engine(requestText('step', two ? { colours: p.colours.join(' '), cur: p.cur, cur2: p.cur2, term: p.term.map((t) => (t ? 1 : 0)).join(' '), vis: [...p.vis].join(' ') } : { colours: p.colours.join(' '), cur: p.cur, vis: [...p.vis].join(' ') }));
+  const extra = two ? { colours: p.colours.join(' '), cur: p.cur, cur2: p.cur2, term: p.term.map((t) => (t ? 1 : 0)).join(' '), vis: [...p.vis].join(' ') } : { colours: p.colours.join(' '), cur: p.cur, vis: [...p.vis].join(' ') };
+  if (state.whiteboard > 0) extra.wb = p.wb.join(' ');
+  const r = engine(requestText('step', extra));
   if (r.status !== 'ok') { p.done = { kind: 'error', message: r.message }; return; }
-  if (two) { // the engine names the agent that acts (agent 0 = A when both could), or says that neither can
+  if (two) {
     if (r.stuck) { p.done = { kind: 'stuck', unvisited: unvisited() }; return; }
-    if (r.joint) { // A_2x4: one rule for the pair, both agents act in this step; the adversary picks the destination of the one that moves to a colour
+    if (r.joint) {
       const st = r.step, acts = [st, st.second].map((x) => ({ agent: x.agent, cur: x.cur, other: x.other, row: x.row, paint: x.paint, paints: x.paints !== false, target: x.target, options: x.options }));
       p.pending = { joint: true, agent: st.agent, row: st.row, paint: st.paint, target: st.target, options: r.choose, auto: r.auto, acts, source: 'built-in', rule: Number.isInteger(r.rule) ? r.rule : null };
       return;
@@ -1080,47 +1287,51 @@ function computePending() {
   if (!r.defined) { p.pending = null; state.defining = { row: r.row, degree: r.degree }; return; }
   const source = state.table.has(r.row) ? 'table' : state.algo && state.algo.table.has(r.row) ? 'algorithm' : r.source;
   const entry = source === 'table' ? state.table.get(r.row) : source === 'algorithm' ? state.algo.table.get(r.row) : null;
-  const rule = Number.isInteger(r.rule) ? r.rule : entry && Number.isInteger(entry.rule) ? entry.rule : null; // the paper's rule number, for rules that have them
-  p.pending = { row: r.row, paint: r.paint, target: r.target, options: r.options, auto: r.auto, source, rule };
+  const rule = Number.isInteger(r.rule) ? r.rule : entry && Number.isInteger(entry.rule) ? entry.rule : null;
+  p.pending = { row: r.row, paint: r.paint, target: r.target, options: r.options, auto: r.auto, source, rule, write: r.write };
 }
-// A_2x4: both agents act in one step.  Each role paints its vertex (unless it only moves) and stays, moves onto its partner, moves to a
-// vertex of a colour (the adversary's choice, for the one role that does) or stops; positions are those from before the step.
 function applyJoint(choice) {
   const p = state.play, pd = p.pending;
-  p.history.push({ colours: p.colours.slice(), cur: p.cur, cur2: p.cur2, term: p.term.slice(), vis: new Set(p.vis), steps: p.steps.length, seen: p.seen.size, lastEdge: p.lastEdge });
+  p.history.push({ colours: p.colours.slice(), wb: p.wb.slice(), cur: p.cur, cur2: p.cur2, term: p.term.slice(), vis: new Set(p.vis), steps: p.steps.length, seen: p.seen.size, lastEdge: p.lastEdge });
   const roles = pd.acts.map((a) => ({ ...a, next: a.target === -4 ? a.other : a.target >= 0 ? choice : null }));
   p.steps.push({ ...roles[0], source: pd.source, rule: pd.rule, second: roles[1] });
   p.lastEdge = null;
+  const wbMax = state.whiteboard > 0 ? (1 << state.whiteboard) - 1 : 0;
   for (const r of roles) {
     if (r.paints) p.colours[r.cur] = r.paint;
+    if (wbMax > 0) p.wb[r.cur] = Math.min(wbMax, p.wb[r.cur] + 1);
     if (r.target === -2) p.term[r.agent] = true;
     if (r.next !== null && r.next !== undefined) { p.lastEdge = [r.cur, r.next]; if (r.agent === 0) p.cur = r.next; else p.cur2 = r.next; p.vis.add(r.next); }
   }
   state.defining = null;
   computePending();
 }
-// Two agents: the agent that the engine named acts; it paints the vertex it stands on and moves, stays or stops.
 function applyChoice2(choice) {
   const p = state.play, pd = p.pending; if (!pd) return;
   if (pd.joint) { applyJoint(choice); return; }
   const ag = pd.agent, pos = ag === 0 ? p.cur : p.cur2, other = ag === 0 ? p.cur2 : p.cur;
-  p.history.push({ colours: p.colours.slice(), cur: p.cur, cur2: p.cur2, term: p.term.slice(), vis: new Set(p.vis), steps: p.steps.length, seen: p.seen.size, lastEdge: p.lastEdge });
+  p.history.push({ colours: p.colours.slice(), wb: p.wb.slice(), cur: p.cur, cur2: p.cur2, term: p.term.slice(), vis: new Set(p.vis), steps: p.steps.length, seen: p.seen.size, lastEdge: p.lastEdge });
   p.steps.push({ agent: ag, cur: pos, other, row: pd.row, paint: pd.paint, target: pd.target, options: pd.options, next: choice, source: pd.source, rule: pd.rule });
   p.colours[pos] = pd.paint;
+  if (state.whiteboard > 0) p.wb[pos] = Math.min((1 << state.whiteboard) - 1, p.wb[pos] + 1);
   if (choice !== null) { p.lastEdge = [pos, choice]; if (ag === 0) p.cur = choice; else p.cur2 = choice; p.vis.add(choice); } else p.lastEdge = null;
   state.defining = null;
-  if (pd.target === -2) p.term[ag] = true; // this agent has stopped; the play ends when both have
+  if (pd.target === -2) p.term[ag] = true;
   computePending();
 }
 function applyChoice(choice) {
   if (state.agents === 2) { applyChoice2(choice); return; }
   const p = state.play, pd = p.pending; if (!pd) return;
-  p.history.push({ colours: p.colours.slice(), cur: p.cur, vis: new Set(p.vis), steps: p.steps.length, seen: p.seen.size, lastEdge: p.lastEdge });
+  p.history.push({ colours: p.colours.slice(), wb: p.wb.slice(), cur: p.cur, vis: new Set(p.vis), steps: p.steps.length, seen: p.seen.size, lastEdge: p.lastEdge });
   p.steps.push({ cur: p.cur, row: pd.row, paint: pd.paint, target: pd.target, options: pd.options, next: choice, source: pd.source, rule: pd.rule });
   p.colours[p.cur] = pd.paint;
+  if (state.whiteboard > 0) {
+    const wbMax = (1 << state.whiteboard) - 1;
+    p.wb[p.cur] = Number.isInteger(pd.write) ? Math.min(wbMax, pd.write) : Math.min(wbMax, p.wb[p.cur] + 1);
+  }
   if (choice !== null) { p.lastEdge = [p.cur, choice]; p.cur = choice; p.vis.add(choice); } else p.lastEdge = null;
   state.defining = null;
-  if (pd.target === -2) { // stop: the play is over wherever the agent is
+  if (pd.target === -2) {
     p.pending = null;
     p.done = { kind: 'stopped', unvisited: [...Array(state.nodes.length).keys()].filter((v) => !p.vis.has(v)) };
     return;
@@ -1129,19 +1340,19 @@ function applyChoice(choice) {
 }
 function undo() {
   const p = state.play; const h = p.history.pop(); if (!h) return;
-  p.colours = h.colours; p.cur = h.cur; p.vis = h.vis; p.steps.length = h.steps; p.lastEdge = h.lastEdge; p.done = null;
-  if (h.term) { p.cur2 = h.cur2; p.term = h.term; } // two agents
+  p.colours = h.colours; p.wb = h.wb || new Array(state.nodes.length).fill(0); p.cur = h.cur; p.vis = h.vis; p.steps.length = h.steps; p.lastEdge = h.lastEdge; p.done = null;
+  if (h.term) { p.cur2 = h.cur2; p.term = h.term; }
   const keys = [...p.seen.keys()]; for (let i = keys.length - 1; i >= h.seen - 1 && i >= 0; i--) p.seen.delete(keys[i]);
   state.defining = null; computePending();
 }
 function stepOnce(auto) {
   const p = state.play; if (!p || p.done) { stopPlay(); return; }
-  if (!p.pending) { stopPlay(); return; } // waiting for a row definition
+  if (!p.pending) { stopPlay(); return; }
   const rp = state.replay;
-  if (rp && rp.index < rp.steps.length) { // follow a loaded execution
+  if (rp && rp.index < rp.steps.length) {
     const st = rp.steps[rp.index]; rp.index++;
     if (st.row !== p.pending.row) { rp.diverged = true; }
-    const mover = st.second ? [st, st.second].find((x) => x.target >= 0) : st; // a joint step: the role that moves to a colour made the choice
+    const mover = st.second ? [st, st.second].find((x) => x.target >= 0) : st;
     applyChoice(!mover || mover.next === null ? null : mover.next); return;
   }
   const opts = p.pending.options;
@@ -1150,29 +1361,46 @@ function stepOnce(auto) {
   if (auto) { applyChoice(p.pending.auto); return; }
   stopPlay(); flash('Your move as the adversary: click one of the highlighted vertices, or Auto step.');
 }
-// The play loop.  Its clock is a timer inside a Web Worker, not setInterval on the page: a browser slows the page's own timers
-// when the tab is not shown (to once a second, later once a minute) but not a worker's, so a play goes on at its speed while you
-// are in another tab.  Each tick also does the steps that are due by the clock (stepsDue), so a tick that does come late
-// catches up, and a hidden tab draws nothing until it is shown again.
 const MAX_STEPS_PER_TICK = 2000;
 let ticker = null;
-function tickerSend(ms) { // ms > 0: tick every ms milliseconds; 0: stop
+function tickerSend(ms) {
   if (!ticker && ms > 0) {
     try {
       ticker = new Worker(URL.createObjectURL(new Blob(['let id = null; onmessage = (e) => { if (id !== null) clearInterval(id); id = e.data > 0 ? setInterval(() => postMessage(0), e.data) : null; };'], { type: 'text/javascript' })));
       ticker.onmessage = playTick;
-    } catch (err) { // no workers here: the page's own timer, which a background tab slows
+    } catch {
       ticker = { id: null, postMessage(every) { clearInterval(this.id); this.id = every > 0 ? setInterval(playTick, every) : null; } };
     }
   }
   if (ticker) ticker.postMessage(ms);
 }
-function playMs() { return 1300 / +$('#speed').value; }
-function stopPlay() { if (state.playing) { state.playing = false; tickerSend(0); } const b = $('#b-play'); if (b) b.textContent = '▶ Play'; }
+function playMs() {
+  const pb = HAS_WIN ? $('#playback') : null;
+  if (pb && pb.value && pb.value !== '10' && !pb.dataset.syncedFromSlider) {
+    if (pb.value === 'Infinity') return 4;
+    if (pb.value.startsWith('turn:')) return Number(pb.value.slice(5)) || 1000;
+    const sp = Number(pb.value);
+    if (Number.isFinite(sp) && sp > 0) return 1000 / sp;
+  }
+  return 1300 / +$('#speed').value;
+}
+function syncToolbarPlayBtn(playing) {
+  if (!KIT) return;
+  const tb = $('#play');
+  if (tb) {
+    tb.innerHTML = `${KIT.icon(playing ? 'pause' : 'play', 16)}<span class="label">${playing ? 'Pause' : 'Play'}</span>`;
+    tb.setAttribute('aria-pressed', String(playing));
+  }
+}
+function stopPlay() {
+  if (state.playing) { state.playing = false; tickerSend(0); }
+  const b = $('#b-play'); if (b) b.textContent = '▶ Play';
+  syncToolbarPlayBtn(false);
+}
 function playTick() {
   if (!state.playing) return;
   const p = state.play, now = performance.now(), ms = playMs(), due = stepsDue(now - state.tickAt, ms, MAX_STEPS_PER_TICK);
-  state.tickAt = Math.min(now, state.tickAt + due * ms); // the remainder of a step carries over to the next tick
+  state.tickAt = Math.min(now, state.tickAt + due * ms);
   for (let i = 0; i < due && state.playing && p.pending && !p.done; i++) stepOnce(true);
   if (!p.pending) stopPlay();
   if (document.hidden) state.stale = true; else render();
@@ -1181,6 +1409,7 @@ function togglePlay() {
   if (state.playing) { stopPlay(); return; }
   if (!state.play || state.play.done) return;
   $('#b-play').textContent = '❚❚ Pause';
+  syncToolbarPlayBtn(true);
   state.playing = true; state.tickAt = performance.now(); state.stale = false;
   tickerSend(playMs());
 }
@@ -1197,10 +1426,8 @@ function renderColourHint() {
 }
 const AGENT_HINT = { a2c5: 'two agents see each other', a2c4: 'two agents act together (communicating)', a2c4n: 'two agents, separate rules (non communicating)' };
 function renderAgentHint() { $('#agents').value = String(state.agents); $('#ahint').textContent = state.agents === 2 ? AGENT_HINT[state.def] || 'two agents' : ''; }
-function render() { renderGraph(); renderPlay(); renderRules(); renderLegend(); renderHint(); renderColourHint(); renderAgentHint(); frameUpdate(); }
-// One agent or two.  Choosing two brings the rule two agents ran last (A_2x5 by default, A_2x4 or A_2x4n if chosen) and exactly its colours
-// (as the colours box keeps them in step: five for A_2x5, four for the others, whatever one agent had), and keeps the one-agent colours, rule
-// and code to give back when one agent is chosen again (a table is not used with two agents, and is not touched).  Callers reset the play and redraw.
+function render() { renderGraph(); renderPlay(); renderRules(); renderLegend(); renderHint(); renderColourHint(); renderAgentHint(); renderHud(); renderInspector(); renderCaption(); frameUpdate(); }
+
 function applyAgents(n) {
   if (n === state.agents) return;
   if (n === 2) {
@@ -1214,16 +1441,10 @@ function applyAgents(n) {
   }
   $('#k').value = state.k; $('#agents').value = String(state.agents);
 }
-// The rule two agents run: A_2x5 (take turns, five colours), A_2x4 (act together = communicating, four colours) or A_2x4n (separate rule lists =
-// non communicating, four colours); it brings its number of colours.
-// Callers reset the play and redraw.
 function setTwoRule(rule) {
   state.twoRule = rule; if (state.agents === 2) state.def = rule;
   state.k = COLOUR_NEED[rule].n; $('#k').value = state.k;
 }
-// The colour picker: the palette becomes k colours.  With two agents the rule follows the number (twoRuleForColours): five colours bring A_2x5,
-// four bring A_2x4 or A_2x4n (the one in use stays), another number leaves the rule as it is.  The table is for one agent and is not used with two, so it is left alone then.
-// With one agent, the rows that use colours beyond the new palette are removed.  Returns how many rows were removed.  Callers reset the play and redraw.
 function chooseColours(k) {
   state.k = k;
   if (state.agents === 2) { const rule = twoRuleForColours(k, state.def); if (rule !== state.def) setTwoRule(rule); return 0; }
@@ -1234,66 +1455,183 @@ function chooseColours(k) {
   }
   return dropped;
 }
-// The algorithm of the papers in use, or null: it names its colours (init, path, ...) and numbers its rules.  Code in use
-// answers before the fallback, so its colours are an algorithm's only if it is that algorithm's template.
 function activeAlgo() {
   const code = state.algoSrc || '';
   return code ? algoOfCode(code) : paperAlgo(state.def) ? state.def : null;
 }
 function namedColours() { return activeAlgo() !== null; }
 function cname(c) { return colourLabel(c, activeAlgo()); }
-// What the legend says after "agent A" and "agent B" for each two-agent rule.
 const AGENT_ROLE = { a2c5: [' (works)', ' (marks, follows)'], a2c4: ['', ' (both act in every step)'], a2c4n: [' · Agent 1 (follows)', ' · Agent 2 (leads)'] };
-function renderLegend() { $('#legend').innerHTML = [...Array(state.k).keys()].map((c) => `<span><span class="sw" style="background:${palOf(c)}"></span>${namedColours() ? cname(c) : c === 0 ? 'white' : c}</span>`).join('') + (state.agents === 2 ? `<span><span class="sw" style="border:3px solid var(--pen);width:10px;height:10px"></span>agent A${(AGENT_ROLE[state.def] || ['', ''])[0]}</span><span><span class="sw" style="border:3px solid var(--warn);width:10px;height:10px"></span>agent B${(AGENT_ROLE[state.def] || ['', ''])[1]}</span>` :'<span><span class="sw" style="border:3px solid var(--pen);width:10px;height:10px"></span>agent</span>') + '<span><span class="sw" style="border:2px dashed var(--bad)"></span>never visited</span>'; }
+function renderLegend() {
+  $('#legend').innerHTML = [...Array(state.k).keys()].map((c) => `<span class="item"><span class="sw" style="background:${palOf(c)}"></span>${namedColours() ? cname(c) : c === 0 ? 'white' : c}</span>`).join('')
+    + (state.agents === 2 ? `<span class="item"><span class="sw" style="border:3px solid var(--s-idle);width:10px;height:10px"></span>agent A${(AGENT_ROLE[state.def] || ['', ''])[0]}</span><span class="item"><span class="sw" style="border:3px solid var(--s-held);width:10px;height:10px"></span>agent B${(AGENT_ROLE[state.def] || ['', ''])[1]}</span>` : '<span class="item"><span class="sw" style="border:3px solid var(--s-idle);width:10px;height:10px"></span>agent</span>')
+    + '<span class="item"><span class="sw" style="border:2px dashed var(--danger)"></span>never visited</span>';
+}
 function renderHint() {
-  const h = { node: 'Click on empty space to add a vertex.', edge: state.edgeFrom === null ? 'Click a vertex, then another, to join them.' : `Now click the vertex to join with ${state.edgeFrom} (click it again to cancel).`, move: 'Drag vertices to arrange the drawing.', delete: 'Click a vertex or an edge to remove it.', start: 'Click the vertex where the agent starts.' }[state.mode];
+  const h = { node: 'Click on empty space to add a vertex. Click a vertex to inspect.', edge: state.edgeFrom === null ? 'Click a vertex, then another, to join them.' : `Now click the vertex to join with ${state.edgeFrom} (click it again to cancel).`, move: 'Drag vertices to arrange; click a vertex to inspect.', delete: 'Click a vertex or an edge to remove it.', start: 'Click the vertex where the agent starts.' }[state.mode];
   $('#hint').textContent = h;
 }
+function renderHud() {
+  const p = state.play;
+  if (!p) return;
+  const n = state.nodes.length;
+  $('#hud_steps').textContent = String(p.steps.length);
+  $('#hud_progress').style.width = `${n ? Math.round((p.vis.size / n) * 100) : 0}%`;
+  $('#hud_visited').textContent = `${p.vis.size} / ${n}`;
+  $('#hud_rule').textContent = activeAlgo() ? COLOUR_NEED[activeAlgo()]?.name || state.def : defaultName();
+  $('#hud_agent').textContent = state.agents === 2 ? `A:v${p.cur} · B:v${p.cur2}` : `v${p.cur}`;
+  const tags = [];
+  if (state.directed) tags.push('dir');
+  if (state.agents === 2 && state.timing === 'async') tags.push('async');
+  if (state.whiteboard > 0) tags.push(`wb${state.whiteboard}`);
+  if (state.faults) tags.push(state.faults.split(':')[0]);
+  $('#hud_assumptions').textContent = tags.length ? tags.join(' · ') : 'std';
+  const st = $('#hud_status');
+  if (p.done) {
+    const ps = paperMode() ? playPaperStatus(p) : null;
+    st.textContent = p.done.kind === 'explored' || ps?.outcome === 'explores' ? 'Explored' : p.done.kind;
+    st.className = 'hud-status ended';
+  } else {
+    st.textContent = state.playing ? 'Running' : (p.steps.length ? 'Paused' : 'Ready');
+    st.className = 'hud-status';
+  }
+  const pd = p.pending;
+  $('#hud_last').textContent = pd
+    ? `${pd.rule ? ruleTag(activeAlgo(), pd.rule) + ' · ' : ''}${pd.row} → ${pd.target === -2 ? 'stop' : pd.target === -1 ? 'stay' : cname(pd.target)}`
+    : (p.done ? `Finished (${p.done.kind})` : 'Waiting for rule');
+}
+function renderCaption() {
+  if (!HAS_WIN) return;
+  const cap = $('#turn_caption');
+  const p = state.play;
+  const pb = $('#playback');
+  const perTurn = pb && pb.value && pb.value.startsWith('turn:');
+  const show = Boolean(p && p.pending && (perTurn || EMBED || p.pending.options.length >= 2));
+  cap.hidden = !show;
+  if (!show) return;
+  const pd = p.pending;
+  const tag = pd.rule ? ` · ${ruleTag(activeAlgo(), pd.rule)}` : '';
+  const who = state.agents === 2 ? (pd.joint ? 'Both agents' : `Agent ${pd.agent === 0 ? 'A' : 'B'}`) : 'Agent';
+  $('#cap_head').textContent = `Step ${p.steps.length} · ${who}${tag}`;
+  const desc = pd.rule && ruleText(activeAlgo(), pd.rule) ? ruleText(activeAlgo(), pd.rule) : `Reads ${pd.row}, paints ${cname(pd.paint)}, targets ${pd.target === -2 ? 'stop' : pd.target === -1 ? 'stay' : cname(pd.target)}.`;
+  $('#cap_body').textContent = desc + (pd.options.length >= 2 ? ` Adversary choices: ${pd.options.join(', ')}.` : '');
+}
+function renderInspector() {
+  if (!inspector) return;
+  if (selectedNode === null || selectedNode >= state.nodes.length || !state.play) {
+    inspector.show(false);
+    return;
+  }
+  const i = selectedNode, p = state.play, nd = state.nodes[i], col = p.colours[i];
+  const isA = p.cur === i, isB = state.agents === 2 && p.cur2 === i;
+  inspector.title(`Vertex ${i}`, `<span class="chip"><span class="dot" style="background:${palOf(col)}"></span>${cname(col)}</span>`);
+  const occ = [];
+  if (isA) occ.push(state.agents === 2 ? 'Agent A' : 'Agent');
+  if (isB) occ.push('Agent B');
+  inspector.rows('identity', [
+    ['Observer ID', `v${i}`],
+    ['Role', i === state.start ? 'Start vertex' : 'Vertex'],
+    ['Visited', p.vis.has(i) ? 'Yes' : 'Not yet'],
+    ...(occ.length ? [['Occupant', occ.join(', ')]] : []),
+  ]);
+  inspector.rows('position', [
+    ['Coords', `${nd.x.toFixed(0)}, ${nd.y.toFixed(0)}`],
+    ['Degree', String(adjOf(i).length)],
+  ]);
+  const nbrs = adjOf(i);
+  inspector.rows('view', [
+    ['Neighbours', nbrs.length ? nbrs.map((u) => `v${u}(${cname(p.colours[u])})`).join(', ') : 'none'],
+  ]);
+  drawWbInset(i, nbrs);
+  inspector.caption(`Local colour neighbourhood of v${i}`);
+  inspector.rows('memory', [
+    ['Colour', `${col} (${cname(col)})`],
+    ['Whiteboard', state.whiteboard > 0 ? `${p.wb[i]} (${state.whiteboard}-bit)` : 'Off'],
+    ['Rule', activeAlgo() ? COLOUR_NEED[activeAlgo()].name : defaultName()],
+  ]);
+  const pd = (isA || isB) ? p.pending : null;
+  inspector.rows('next', pd ? [
+    ['Row', `<span class="mono">${pd.row}</span>`],
+    ['Paint', cname(pd.paint)],
+    ['Target', pd.target === -2 ? 'stop' : pd.target === -1 ? 'stay' : cname(pd.target)],
+  ] : [['Next move', 'No active agent on this vertex']]);
+  const whyText = pd && pd.rule && ruleText(activeAlgo(), pd.rule);
+  if (whyText) inspector.why(whyText, `Rule ${ruleTag(activeAlgo(), pd.rule)}`);
+  else if (pd) inspector.why(`Matched row ${pd.row} from ${pd.source}.`, 'Active action');
+  else inspector.why(null, '', 'Select a vertex occupied by an agent to see its active rule.');
+  inspector.show(true);
+}
+function drawWbInset(i, nbrs) {
+  const c = inspector?.inset;
+  if (!c) return;
+  const dpr = (HAS_WIN && window.devicePixelRatio) || 1;
+  const w = c.clientWidth || 220, h = c.clientHeight || 92;
+  c.width = w * dpr; c.height = h * dpr;
+  const ctx = c.getContext('2d');
+  ctx.scale(dpr, dpr);
+  const tok = KIT.readTokens({ bg: '--canvas', edge: '--e-neutral', text: '--text', surface: '--surface-solid', accent: '--accent' });
+  ctx.fillStyle = tok.bg; ctx.fillRect(0, 0, w, h);
+  const cx = w / 2, cy = h / 2, rad = Math.min(w, h) * 0.34;
+  ctx.font = '600 10px ui-monospace, Menlo, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  nbrs.forEach((u, idx) => {
+    const a = -Math.PI / 2 + (2 * Math.PI * idx) / Math.max(1, nbrs.length);
+    const nx = cx + rad * Math.cos(a), ny = cy + rad * Math.sin(a);
+    ctx.strokeStyle = tok.edge; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(nx, ny); ctx.stroke();
+    ctx.fillStyle = tok.surface; ctx.strokeStyle = tok.accent;
+    ctx.beginPath(); ctx.arc(nx, ny, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = tok.text; ctx.fillText(String(u), nx, ny);
+  });
+  ctx.fillStyle = tok.accent;
+  ctx.beginPath(); ctx.arc(cx, cy, 11, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = tok.surface; ctx.fillText(String(i), cx, cy);
+}
+
 function renderGraph() {
   const p = state.play, svg = $('#svg');
   const optionSet = new Set(p && p.pending && p.pending.options.length >= 2 && !(state.replay && state.replay.index < state.replay.steps.length) ? p.pending.options : []);
   const unv = new Set(p && p.done && (p.done.kind === 'confined' || p.done.kind === 'stopped') ? p.done.unvisited : []);
   let s = '';
+  if (state.dirEdges.size) {
+    s += '<defs><marker id="wb-arrow" viewBox="0 0 10 10" refX="26" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" style="fill:var(--e-neutral)"/></marker><marker id="wb-arrow-hot" viewBox="0 0 10 10" refX="26" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" style="fill:var(--e-active)"/></marker></defs>';
+  }
   state.edges.forEach(([u, v], i) => {
     const a = state.nodes[u], b = state.nodes[v];
     const hot = p && p.lastEdge && ((p.lastEdge[0] === u && p.lastEdge[1] === v) || (p.lastEdge[0] === v && p.lastEdge[1] === u));
-    s += `<line class="edge" data-i="${i}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" style="stroke:var(--pen)" stroke-width="${hot ? 7 : 3}" stroke-linecap="round" opacity="${hot ? 1 : 0.7}"/>`;
+    const dir = state.dirEdges.has(i);
+    s += `<line class="edge" data-i="${i}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" style="stroke:${hot ? 'var(--e-active)' : 'var(--e-neutral)'}" stroke-width="${hot ? 6 : 3}" stroke-linecap="round"${dir ? ` marker-end="url(#${hot ? 'wb-arrow-hot' : 'wb-arrow'})"` : ''}/>`;
     s += `<line class="edgehit" data-i="${i}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="transparent" stroke-width="16" style="cursor:${state.mode === 'delete' ? 'pointer' : 'default'}"/>`;
   });
   state.nodes.forEach((nd, i) => {
     const col = p ? p.colours[i] : 0, isCur = p && p.cur === i, r = 18;
     s += `<g class="node${optionSet.has(i) ? ' option' : ''}" data-i="${i}" style="cursor:${state.mode === 'move' ? 'grab' : 'pointer'}">`;
-    if (optionSet.has(i)) s += `<circle class="halo" cx="${nd.x}" cy="${nd.y}" r="${r * 1.9}" style="fill:var(--pen)" opacity=".5"/>`;
-    if (isCur) s += `<circle cx="${nd.x}" cy="${nd.y}" r="${r * 1.5}" fill="none" style="stroke:var(--pen)" stroke-width="5"/>`;
-    // two agents: A is the purple ring, B the amber ring just inside it, so both show when they stand together; a letter names each
-    // (placed beside the ring, clear of the "start" label above it); a stopped agent's letter is crossed out
+    if (optionSet.has(i)) s += `<circle class="halo" cx="${nd.x}" cy="${nd.y}" r="${r * 1.9}" style="fill:var(--accent)" opacity=".45"/>`;
+    if (selectedNode === i) s += `<circle cx="${nd.x}" cy="${nd.y}" r="${r * 1.65}" fill="none" style="stroke:var(--accent)" stroke-width="2.5" stroke-dasharray="4 3"/>`;
+    if (isCur) s += `<circle cx="${nd.x}" cy="${nd.y}" r="${r * 1.5}" fill="none" style="stroke:var(--s-idle)" stroke-width="5"/>`;
     if (state.agents === 2 && p) {
       const isB = p.cur2 === i;
-      if (isB) s += `<circle cx="${nd.x}" cy="${nd.y}" r="${r * 1.22}" fill="none" style="stroke:var(--warn)" stroke-width="4"/>`;
-      if (isCur) s += `<text x="${nd.x - r * 1.55}" y="${nd.y - r * 1.15}" text-anchor="end" style="font-size:12px;font-weight:700;fill:var(--pen);pointer-events:none">${p.term[0] ? 'A■' : 'A'}</text>`;
-      if (isB) s += `<text x="${nd.x + r * 1.55}" y="${nd.y - r * 1.15}" text-anchor="start" style="font-size:12px;font-weight:700;fill:var(--warn);pointer-events:none">${p.term[1] ? 'B■' : 'B'}</text>`;
+      if (isB) s += `<circle cx="${nd.x}" cy="${nd.y}" r="${r * 1.22}" fill="none" style="stroke:var(--s-held)" stroke-width="4"/>`;
+      if (isCur) s += `<text x="${nd.x - r * 1.55}" y="${nd.y - r * 1.15}" text-anchor="end" style="font-size:12px;font-weight:700;fill:var(--s-idle);pointer-events:none">${p.term[0] ? 'A■' : 'A'}</text>`;
+      if (isB) s += `<text x="${nd.x + r * 1.55}" y="${nd.y - r * 1.15}" text-anchor="start" style="font-size:12px;font-weight:700;fill:var(--s-held);pointer-events:none">${p.term[1] ? 'B■' : 'B'}</text>`;
     }
-    if (unv.has(i)) s += `<circle cx="${nd.x}" cy="${nd.y}" r="${r * 1.5}" fill="none" style="stroke:var(--bad)" stroke-width="3" stroke-dasharray="6 5"/>`;
-    if (state.edgeFrom === i) s += `<circle cx="${nd.x}" cy="${nd.y}" r="${r * 1.35}" fill="none" style="stroke:var(--warn)" stroke-width="3"/>`;
-    s += `<circle cx="${nd.x}" cy="${nd.y}" r="${r}" style="fill:${palOf(col)};stroke:var(--ink)" stroke-width="2.5"/>`;
-    s += `<text x="${nd.x}" y="${nd.y}" dy=".35em" text-anchor="middle" style="font-family:var(--mono);font-weight:600;font-size:14px;pointer-events:none" fill="${whiteInk(col) ? '#fff' : '#241f45'}">${NAMES(i)}</text>`;
-    // above the halo (1.9 r), the largest thing drawn around a vertex, so the agent's ring (1.5 r) never crosses the label;
-    // but not above the top of the canvas, where it would be cut off
-    if (i === state.start) s += `<text x="${nd.x}" y="${Math.max(nd.y - r * 1.9 - 4, 11)}" text-anchor="middle" style="font-size:11px;fill:var(--soft);pointer-events:none">start</text>`;
+    if (unv.has(i)) s += `<circle cx="${nd.x}" cy="${nd.y}" r="${r * 1.5}" fill="none" style="stroke:var(--danger)" stroke-width="3" stroke-dasharray="6 5"/>`;
+    if (state.edgeFrom === i) s += `<circle cx="${nd.x}" cy="${nd.y}" r="${r * 1.35}" fill="none" style="stroke:var(--s-held)" stroke-width="3"/>`;
+    s += `<circle cx="${nd.x}" cy="${nd.y}" r="${r}" style="fill:${palOf(col)};stroke:var(--text)" stroke-width="2.5"/>`;
+    s += `<text x="${nd.x}" y="${nd.y}" dy=".35em" text-anchor="middle" style="font-family:var(--mono);font-weight:600;font-size:14px;pointer-events:none;fill:${whiteInk(col) ? 'var(--switch-knob)' : 'var(--text)'}">${NAMES(i)}</text>`;
+    if (state.whiteboard > 0 && p) {
+      s += `<rect x="${nd.x + 10}" y="${nd.y - 24}" width="18" height="14" rx="3" style="fill:var(--surface-solid);stroke:var(--border-strong)" stroke-width="1"/><text x="${nd.x + 19}" y="${nd.y - 17}" dy=".32em" text-anchor="middle" style="font-family:var(--mono);font-size:9px;fill:var(--text-2);pointer-events:none">${p.wb[i]}</text>`;
+    }
+    if (i === state.start) s += `<text x="${nd.x}" y="${Math.max(nd.y - r * 1.9 - 4, 11)}" text-anchor="middle" style="font-size:11px;fill:var(--text-2);pointer-events:none">start</text>`;
     s += '</g>';
   });
   svg.innerHTML = s;
 }
-// Two agents: "stopped" means both have, and the return needs both on the start vertex (cur is -1 when they are apart); a play in which neither can
-// act ("stuck") never stops either.
 function playPaperStatus(p) {
   const two = state.agents === 2;
   return paperStatus({ visited: p.vis.size, n: state.nodes.length, cur: two ? (p.cur === p.cur2 ? p.cur : -1) : p.cur, start: state.start, stopped: !!(p.done && p.done.kind === 'stopped'), cycle: !!(p.done && (p.done.kind === 'confined' || p.done.kind === 'stuck')) });
 }
-// one indicator: a label, its value, good / bad / neither, and what it means (the colon and space keep the text readable)
-function pill(label, value, state, title) { return `<span class="pill ${state}" title="${title}"><b>${label}:</b> ${value}</span>`; }
+function pill(label, value, st, title) { return `<span class="pill ${st}" title="${title}"><b>${label}:</b> ${value}</span>`; }
 function pills3(cov, ret, term) { return `<div class="pills" role="group" aria-label="the three parts of exploring">${cov}${ret}${term}</div>`; }
-// coverage, return and termination: three separate facts, as in Definition 1 of the paper
 function pillsHtml(p) {
   const n = state.nodes.length, st = playPaperStatus(p), over = !!p.done, stopped = st.termination === 'stopped';
   const cov = pill('coverage', `${p.vis.size} of ${n} visited`, st.covered ? 'good' : over ? 'bad' : '', 'every vertex is visited');
@@ -1319,8 +1657,6 @@ function stoppedBanner(p) {
   if (ps.outcome === 'stopped_early') return `<div class="banner bad"><b>Stopped early in this play.</b> The agent stopped on ${NAMES(p.cur)} after ${steps} steps, but <b>${unv.map(NAMES).join(', ')}</b> ${unv.length === 1 ? 'was' : 'were'} never visited.</div>`;
   return `<div class="banner bad"><b>Stopped away from the start in this play.</b> Every vertex was visited, but the agent stopped on ${NAMES(p.cur)}, not on the start vertex ${NAMES(state.start)}.</div>`;
 }
-// What an action does, in words: `paints colour, then ...` (a role that only moves does not paint) and stays, stops, goes to the partner or to a colour.
-// a: { paint, paints, target, options }; paints is absent (true) for the actions of the one-agent rules and of A_2x5.
 function actionWords(a) {
   const go = a.target === -2 ? '<b>stops</b> (paper model)' : a.target === -1 ? 'stays' : a.target === -4 ? (a.options.length ? 'moves to its <b>partner</b>' : 'its partner is not next door: stays') : a.options.length === 0 ? `no ${cname(a.target)} neighbour: stays` : `moves to ${article(cname(a.target))} <b>${cname(a.target)}</b> neighbour`;
   return a.paints === false ? go : `paints <span class="sw" style="background:${palOf(a.paint)}"></span>${cname(a.paint)}, then ${go}`;
@@ -1329,22 +1665,22 @@ function renderPlay() {
   const p = state.play, box = $('#playstatus');
   if (!p) { box.innerHTML = '<p class="note">Draw a graph to start.</p>'; $('#ledger tbody').innerHTML = ''; return; }
   const two = state.agents === 2, who = (a) => (a === 0 ? 'A' : 'B');
-  let s = `<div class="row"><b>Step ${p.steps.length}</b><span class="small">${two ? `agent A at <b>${NAMES(p.cur)}</b>${p.term[0] ? ' (stopped)' : ''}, agent B at <b>${NAMES(p.cur2)}</b>${p.term[1] ? ' (stopped)' : ''}` : `agent at <b>${NAMES(p.cur)}</b>`}, ${p.vis.size} of ${state.nodes.length} visited</span>${state.replay ? `<span class="small" style="color:var(--pen)">replaying a found execution (${Math.min(state.replay.index, state.replay.steps.length)}/${state.replay.steps.length})</span>` : ''}</div>`;
+  let s = `<div class="row"><b>Step ${p.steps.length}</b><span class="small">${two ? `agent A at <b>${NAMES(p.cur)}</b>${p.term[0] ? ' (stopped)' : ''}, agent B at <b>${NAMES(p.cur2)}</b>${p.term[1] ? ' (stopped)' : ''}` : `agent at <b>${NAMES(p.cur)}</b>`}, ${p.vis.size} of ${state.nodes.length} visited</span>${state.replay ? `<span class="small" style="color:var(--accent)">replaying a found execution (${Math.min(state.replay.index, state.replay.steps.length)}/${state.replay.steps.length})</span>` : ''}</div>`;
   if (paperMode()) s += pillsHtml(p);
   if (state.defining) {
     const d = state.defining;
     s += `<div class="banner warn">The rule has no action for the row <span class="mono">${d.row}</span> ${bagChips(d.row)} read at ${NAMES(p.cur)}. Define it:</div>
-      <div class="row">paint <select id="def-paint">${colourOptions(false)}</select> target <select id="def-target">${colourOptions(true)}</select> <button type="button" id="b-define" class="primary">Define and continue</button></div>
+      <div class="row">paint <select id="def-paint">${colourOptions(false)}</select> target <select id="def-target">${colourOptions(true)}</select> <button type="button" id="b-define" class="btn small primary">Define and continue</button></div>
       <p class="note">The row goes into the table (Rules tab) and the play resumes.</p>`;
   } else if (p.pending) {
     const pd = p.pending;
-    if (pd.joint) { // A_2x4: one rule for the pair, both agents read and act in this step
+    if (pd.joint) {
       const tag = ruleTag(activeAlgo(), pd.rule);
-      s += `<div class="row small"><b>both agents act</b> <span style="color:var(--soft)">(${pd.source} · rule ${tag})</span></div>`;
+      s += `<div class="row small"><b>both agents act</b> <span style="color:var(--text-2)">(${pd.source} · rule ${tag})</span></div>`;
       if (ruleText(activeAlgo(), pd.rule)) s += `<div class="row small note">rule ${tag}: ${ruleText(activeAlgo(), pd.rule)}</div>`;
       for (const a of pd.acts) s += `<div class="row small"><b>agent ${who(a.agent)}</b> at ${NAMES(a.cur)} reads <span class="mono">${a.row}</span> ${bagChips(a.row)} ${actionWords(a)}</div>`;
     } else {
-      s += `<div class="row small">${two ? `<b>agent ${who(pd.agent)}</b> ` : ''}reads <span class="mono">${pd.row}</span> ${bagChips(pd.row)} <span style="color:var(--soft)">(${pd.source}${pd.rule ? ` · rule ${ruleTag(activeAlgo(), pd.rule).replace(/^r/, '')}` : ''})</span></div>`;
+      s += `<div class="row small">${two ? `<b>agent ${who(pd.agent)}</b> ` : ''}reads <span class="mono">${pd.row}</span> ${bagChips(pd.row)} <span style="color:var(--text-2)">(${pd.source}${pd.rule ? ` · rule ${ruleTag(activeAlgo(), pd.rule).replace(/^r/, '')}` : ''})</span></div>`;
       if (pd.rule && ruleText(activeAlgo(), pd.rule)) s += `<div class="row small note">rule ${ruleTag(activeAlgo(), pd.rule).replace(/^r/, '')}: ${ruleText(activeAlgo(), pd.rule)}</div>`;
       s += `<div class="row small">${actionWords(pd)}</div>`;
     }
@@ -1358,31 +1694,29 @@ function renderPlay() {
     else if (p.done.kind === 'confined') s += `<div class="banner bad">Trapped: the position after step ${p.steps.length} already occurred before step ${p.done.repeatAt + 1}, so these ${p.steps.length - p.done.repeatAt} steps repeat for ever. Never visited: <b>${p.done.unvisited.map(NAMES).join(', ')}</b>.</div>`;
     else s += `<div class="banner bad">${p.done.message}</div>`;
   }
-  if (p.history.length) s += `<div class="row"><button type="button" id="b-undo">◀ Undo step</button></div>`;
+  if (p.history.length) s += `<div class="row"><button type="button" id="b-undo" class="btn small outline">Undo step</button></div>`;
   box.innerHTML = s;
   const tb = $('#ledger tbody'); let rows = '';
   const cycFrom = p.done && p.done.kind === 'confined' ? p.done.repeatAt : (state.replay && state.replay.index >= state.replay.steps.length ? state.replay.repeatAt : null);
-  // a step of A_2x4 has two rows (both agents act): the second role is in st.second, with the step number and the rule tag shown once
   const ledgerRow = (i, st, second) => `<tr class="${cycFrom !== null && cycFrom !== undefined && i >= cycFrom ? 'cycle' : ''}"><td class="mono">${second ? '' : i}</td><td>${st.agent !== undefined ? `<b>${who(st.agent)}</b> ` : ''}<b>${NAMES(st.cur)}</b></td><td><span class="mono">${st.row}</span> ${bagChips(st.row)}${st.rule && !second ? ` <span class="small" title="${ruleText(activeAlgo(), st.rule) || 'rule ' + st.rule}">· ${ruleTag(activeAlgo(), st.rule)}</span>` : ''}</td><td>${st.paints === false ? '' : `<span class="sw" style="background:${palOf(st.paint)}"></span>`}${st.target === -1 ? 'stay' : st.target === -2 ? '■ stop' : st.target === -3 ? 'wait' : st.target === -4 ? '→ partner' : '→ ' + cname(st.target)}</td><td>${st.options.map(NAMES).join(', ') || '—'}</td><td>${st.next === null ? (st.target === -2 ? 'stops' : 'stays') : `<b>${NAMES(st.next)}</b>${st.options.length >= 2 ? ' ◆' : ''}`}</td></tr>`;
   p.steps.forEach((st, i) => {
     rows += ledgerRow(i, st, false);
     if (st.second) rows += ledgerRow(i, st.second, true);
   });
-  // follow the newest step inside the ledger's own box, but only if it was already at the bottom (not while you read
-  // older rows), and never scroll the panel or the page: scrollIntoView on the last row did that at every step
   const wrap = $('#ledgerwrap'), atBottom = wrap.scrollHeight - wrap.scrollTop - wrap.clientHeight < 8;
   tb.innerHTML = rows || '<tr><td colspan="6" class="note">No steps yet.</td></tr>';
   if (atBottom) wrap.scrollTop = wrap.scrollHeight;
   const bDefine = $('#b-define'); if (bDefine) bDefine.addEventListener('click', () => { const row = state.defining.row; state.table.set(row, { paint: +$('#def-paint').value, target: +$('#def-target').value }); save(); state.defining = null; p.seen.delete(posKey(p)); computePending(); render(); });
   const bUndo = $('#b-undo'); if (bUndo) bUndo.addEventListener('click', () => { stopPlay(); undo(); render(); });
   $('#b-step').disabled = !!p.done; $('#b-auto').disabled = !!p.done; $('#b-play').disabled = !!p.done;
+  if (HAS_WIN) { $('#step_event').disabled = !!p.done; $('#step_time').disabled = !!p.done; }
 }
 function colourOptions(withStay) { let s = ''; for (let c = 0; c < state.k; c++) s += `<option value="${c}">${namedColours() ? c + ' ' + cname(c) : c === 0 ? '0 white' : c}</option>`; if (withStay) s += '<option value="-1">stay</option><option value="-2">stop (paper model)</option>'; return s; }
-// The Rules tab with two agents: the rule in use (A_2x5, A_2x4 or A_2x4n), its model and its rules.
 function renderTwoRules() {
   const joint = state.def === 'a2c4', a = paperAlgo(state.def);
+  const curRule = state.play?.pending?.rule ?? null;
   $('#two-rule').value = state.def;
-  if (state.def === 'a2c4n') { // the non communicating sheet: two rule lists, each agent acts alone
+  if (state.def === 'a2c4n') {
     $('#two-intro').innerHTML = 'With two agents the rule is built in: <b>A_2x4n</b>, four colours (init, head, path, fin), <b>non communicating</b>: the two agents run separate rule lists (Agent 1 and Agent 2) and each acts alone on what it sees. The other four-colour rule, A_2x4, is the <b>communicating</b> one: there a rule reads both agents’ views and both act in the same step. Tables and code are for one agent; switch “agents” back to 1 to use them (they are kept).';
     $('#two-model').innerHTML = `<li>Both agents start on the start vertex, every vertex white (init). They run different programs: the page names them <b>A</b> (Agent 1, who follows and backs up) and <b>B</b> (Agent 2, who leads and probes).</li>
        <li>Each agent sees its own vertex colour, the colours of its neighbours, and the other agent: on its own vertex, or on a neighbour (it knows which neighbour, and that vertex’s colour). That is all the two share; nothing else passes between them.</li>
@@ -1390,7 +1724,7 @@ function renderTwoRules() {
        <li>The adversary activates one agent per step. In every position the sheet reaches only one agent has a rule that applies, so the order of activation never matters; the Analysis tab also lets the adversary choose the order.</li>
        <li>The agents explore when every vertex is visited and both have stopped on the start vertex.</li>`;
     $('#two-rules-h').textContent = 'The 13 rules (4 for Agent 1, 9 for Agent 2)';
-    $('#two-rules tbody').innerHTML = a.rules.slice(1).map((t, i) => `<tr><td class="mono">${ruleTag(state.def, i + 1)}</td><td style="white-space:normal">${t}</td></tr>`).join('');
+    $('#two-rules tbody').innerHTML = a.rules.slice(1).map((t, i) => `<tr><td class="mono${curRule === i + 1 ? ' cur-cell' : ''}">${ruleTag(state.def, i + 1)}</td><td style="white-space:normal"${curRule === i + 1 ? ' class="cur-cell"' : ''}>${t}</td></tr>`).join('');
     return;
   }
   $('#two-intro').innerHTML = joint
@@ -1403,22 +1737,22 @@ function renderTwoRules() {
        <li>The agents explore when every vertex is visited and both have stopped on the start vertex. If the adversary could also choose which agent moves, this would be a different (turn-taking) model: that is A_2x5.</li>`
     : `<li>Both agents start on the start vertex, every vertex white (init). They are identical and oblivious.</li>
        <li>Each sees its own vertex colour, whether the other agent is on that vertex, and for every neighbour its colour and whether the other agent is there. It may ask to move to a neighbour of a colour, to the neighbour that holds the other agent, to stay, to stop, or to wait.</li>
-       <li>The scheduler activates one agent at a time and is fair; the adversary also chooses the destination among equal candidates. (If the adversary could activate both at once, identical agents would be no better than one: the adversary can always send them to the same place.)</li>
+       <li>The scheduler activates one agent at a time and is fair; the adversary also chooses the destination among equal candidates.</li>
        <li>The agents explore when every vertex is visited and both have stopped on the start vertex.</li>`;
   $('#two-rules-h').textContent = joint ? 'The 11 rules (19 cases)' : 'The 21 rules';
-  $('#two-rules tbody').innerHTML = a.rules.slice(1).map((t, i) => `<tr><td class="mono">${ruleTag(state.def, i + 1)}</td><td style="white-space:normal">${t}</td></tr>`).join('');
+  $('#two-rules tbody').innerHTML = a.rules.slice(1).map((t, i) => `<tr><td class="mono${curRule === i + 1 ? ' cur-cell' : ''}">${ruleTag(state.def, i + 1)}</td><td style="white-space:normal"${curRule === i + 1 ? ' class="cur-cell"' : ''}>${t}</td></tr>`).join('');
 }
 function renderRules() {
   const two = state.agents === 2;
   $('#rules-one').hidden = two; $('#rules-two').hidden = !two;
   if (two) renderTwoRules();
-  $('#walks-two').hidden = !two; if (!pending.size) $('#b-walks').disabled = two; // quick walks are for one agent
+  $('#walks-two').hidden = !two; if (!pending.size) $('#b-walks').disabled = two;
   ensureAlgo();
   const ta = $('#algo'); if (document.activeElement !== ta && ta.value !== state.algoSrc) ta.value = state.algoSrc;
   const st = $('#algo-status');
   if (!state.algoSrc) st.innerHTML = 'No algorithm in use; undefined rows are answered by the choice below.';
-  else if (!state.algo) st.innerHTML = `<span style="color:var(--bad)">Does not compile: ${state.algoError || 'unknown error'}</span>`;
-  else st.innerHTML = `<span style="color:${state.algo.errors.length ? 'var(--warn)' : 'var(--good)'}">In use: ${state.algo.table.size.toLocaleString()} rows compiled for ${state.k} colours up to degree ${state.algo.maxDeg}${state.algo.errors.length ? `; ${state.algo.errors.length} rows rejected, e.g. ${state.algo.errors[0]}` : ''}.</span> Rows it does not cover fall to the choice below.`;
+  else if (!state.algo) st.innerHTML = `<span style="color:var(--danger)">Does not compile: ${state.algoError || 'unknown error'}</span>`;
+  else st.innerHTML = `<span style="color:${state.algo.errors.length ? 'var(--warn-text)' : 'var(--e-safe)'}">In use: ${state.algo.table.size.toLocaleString()} rows compiled for ${state.k} colours up to degree ${state.algo.maxDeg}${state.algo.errors.length ? `; ${state.algo.errors.length} rows rejected, e.g. ${state.algo.errors[0]}` : ''}.</span> Rows it does not cover fall to the choice below.`;
   $('#default').value = state.def; $('#sweepparams').hidden = state.def !== 'sweep';
   ['sw-c', 'sw-t', 'sw-p'].forEach((id, j) => { const sel = $('#' + id); const max = j === 1 ? 4 : 6; if (sel.options.length !== max + 1) { sel.innerHTML = [...Array(max + 1).keys()].map((v) => `<option>${v}</option>`).join(''); } sel.value = state.sweep[j]; });
   $('#newpaint').innerHTML = colourOptions(false); $('#newtarget').innerHTML = colourOptions(true);
@@ -1427,9 +1761,10 @@ function renderRules() {
   const filter = ($('#rowfilter').value || '').trim();
   const all = [...state.table.entries()].sort().filter(([r]) => r.startsWith(filter));
   const shown = all.slice(0, 2000);
-  tb.innerHTML = shown.map(([r, a]) => `<tr data-row="${r}"><td class="mono">${r}</td><td>${bagChips(r)}</td><td><select class="e-paint">${colourOptions(false)}</select></td><td><select class="e-target">${colourOptions(true)}</select></td><td><button type="button" class="e-del" title="remove">✕</button></td></tr>`).join('')
+  const curRow = state.play?.pending?.row;
+  tb.innerHTML = shown.map(([r, a]) => `<tr data-row="${r}"${r === curRow ? ' class="cur"' : ''}><td class="mono">${r}</td><td>${bagChips(r)}</td><td><select class="e-paint">${colourOptions(false)}</select></td><td><select class="e-target">${colourOptions(true)}</select></td><td><button type="button" class="e-del btn small" title="remove">×</button></td></tr>`).join('')
     + (all.length > shown.length ? `<tr><td colspan="5" class="note">${all.length - shown.length} more rows match; narrow the filter to see them.</td></tr>` : '')
-    || '<tr><td colspan="5" class="note">No rows yet. Define rows while playing, add them here, paste a table below, or turn a rule into rows with “Edit this rule as table”.</td></tr>';
+    || '<tr><td colspan="5" class="note">No rows yet. Define rows while playing, add them here, paste a table below, or turn a rule into rows with “Edit as table”.</td></tr>';
   tb.querySelectorAll('tr[data-row]').forEach((tr) => {
     const r = tr.dataset.row, a = state.table.get(r); tr.querySelector('.e-paint').value = a.paint; tr.querySelector('.e-target').value = a.target;
     tr.querySelector('.e-paint').addEventListener('change', (e) => { state.table.set(r, { paint: +e.target.value, target: state.table.get(r).target }); save(); resetPlay(); render(); });
@@ -1438,10 +1773,28 @@ function renderRules() {
   });
 }
 function flash(msg) { const el = $('#choicehint'); if (el) { el.style.fontWeight = '700'; setTimeout(() => { el.style.fontWeight = ''; }, 700); } else if (msg) { $('#playstatus').insertAdjacentHTML('beforeend', `<div class="banner neutral">${msg}</div>`); } }
-function switchTab(name) { document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name))); document.querySelectorAll('.panel').forEach((p) => p.classList.toggle('active', p.id === 'panel-' + name)); }
+let activeTabName = 'play';
+function switchTab(name, { openDrawer = true } = {}) {
+  activeTabName = name;
+  document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+  document.querySelectorAll('.wb-tab-panel').forEach((p) => p.classList.toggle('active', p.id === 'panel-' + name));
+  if (HAS_WIN && openDrawer) {
+    const dr = $('#side_drawer');
+    if (dr) dr.hidden = false;
+  }
+  syncDrawerButtons();
+}
+function syncDrawerButtons() {
+  if (!HAS_WIN) return;
+  const open = !$('#side_drawer').hidden;
+  for (const t of ['play', 'rules', 'analysis']) {
+    const btn = $('#toggle_' + t);
+    if (btn) btn.setAttribute('aria-pressed', String(open && activeTabName === t));
+  }
+  measureLayout();
+}
 
 // ------------------------------------------------------------ analysis
-// the same three facts as in the Play tab, from the engine's indicators
 function analysisPills(r) {
   const ind = r.indicators, t = r.trace;
   const cov = pill('coverage', ind.visited_all ? 'every vertex visited' : `${t.unvisited.map(NAMES).join(', ')} never visited`, ind.visited_all ? 'good' : 'bad', 'every vertex is visited');
@@ -1468,18 +1821,15 @@ function traceSummary(r) {
   if (r.status === 'fails') return `<div class="banner bad"><b>Fails.</b> ${r.method === 'exact game' ? `Exact game over ${r.positions.toLocaleString()} positions: the adversary has a strategy that never visits <b>${t.unvisited.map(NAMES).join(', ')}</b>.` : `Found by an adversary ${r.method}: <b>${t.unvisited.map(NAMES).join(', ')}</b> never visited.`} The trapping execution has ${t.steps.length} steps, the last ${t.steps.length - t.repeat_at} repeating for ever.</div>`;
   return '';
 }
-// Stop a search that is still running (the worker is started afresh) and put `html` in the Analysis tab.
 function cancelAnalysis(html) {
   startWorker(); pending.clear();
   $('#analysis').innerHTML = html;
   $('#b-exact').disabled = false; $('#b-walks').disabled = state.agents === 2; $('#b-cancel').disabled = true;
 }
-// Whatever the Analysis tab shows, or is still computing, was for the graph that has just been replaced: its text
-// and its "Load this execution" button would be about a graph that is no longer there.
 function forgetAnalysis() { if (pending.size) cancelAnalysis(''); else $('#analysis').innerHTML = ''; }
 async function analyse(cmd) {
   if (!engine || !state.play) return;
-  if (cmd === 'walks' && state.agents === 2) return; // the walks are for one agent
+  if (cmd === 'walks' && state.agents === 2) return;
   const out = $('#analysis'); out.innerHTML = '<div class="banner neutral">Running…</div>'; $('#b-exact').disabled = true; $('#b-walks').disabled = true; $('#b-cancel').disabled = false;
   const extra = cmd === 'exact' ? { cap: Math.max(1000, +$('#cap').value || 1000000) } : { walks: Math.max(0, +$('#walks').value || 0), budget: 200000 };
   const r = await runInWorker(requestText(cmd, extra));
@@ -1487,10 +1837,10 @@ async function analyse(cmd) {
   if (!r) return r;
   let s = '';
   if (r.status === 'error') s = `<div class="banner bad">${r.message}</div>`;
-  else if (r.status === 'undefined') { s = `<div class="banner warn">The rule has no action for the row <span class="mono">${r.row}</span> ${bagChips(r.row)}, reached after ${r.path.steps.length} steps. Load the path to see the position and define the row in the Play tab.</div><div class="row"><button type="button" id="b-load-path">Load path</button></div>`; }
+  else if (r.status === 'undefined') { s = `<div class="banner warn">The rule has no action for the row <span class="mono">${r.row}</span> ${bagChips(r.row)}, reached after ${r.path.steps.length} steps. Load the path to see the position and define the row in the Play tab.</div><div class="row"><button type="button" id="b-load-path" class="btn small outline">Load path</button></div>`; }
   else if (r.status === 'overflow') s = `<div class="banner warn">More than ${r.positions.toLocaleString()} positions: raise the cap (memory permitting) or try the walks.</div>`;
   else if (r.status === 'unrefuted') s = `<div class="banner warn">All ${r.walks} adversary walks ${r.model === 'paper' ? 'ended with every vertex visited and a stop on the start vertex' : 'explored the graph'}. That is not a proof: run the exact game.</div>`;
-  else s = traceSummary(r) + `<div class="row"><button type="button" id="b-load-trace" class="primary">Load this execution into the player</button></div>`;
+  else s = traceSummary(r) + `<div class="row"><button type="button" id="b-load-trace" class="btn small primary">Load this execution into the player</button></div>`;
   out.innerHTML = s;
   const lt = $('#b-load-trace'); if (lt) lt.addEventListener('click', () => loadReplay(r.trace));
   const lp = $('#b-load-path'); if (lp) lp.addEventListener('click', () => { loadReplay(r.path); const rp = state.replay; let guard = 0; while (rp.index < rp.steps.length && state.play.pending && guard++ < 10000) stepOnce(true); render(); });
@@ -1502,8 +1852,15 @@ const svg = $('#svg');
 function svgPoint(evt) { const pt = svg.createSVGPoint(); pt.x = evt.clientX; pt.y = evt.clientY; const m = svg.getScreenCTM().inverse(); const q = pt.matrixTransform(m); return { x: Math.max(20, Math.min(980, q.x)), y: Math.max(20, Math.min(620, q.y)) }; }
 function deleteNode(i) {
   state.nodes.splice(i, 1);
-  state.edges = state.edges.filter(([u, v]) => u !== i && v !== i).map(([u, v]) => [u > i ? u - 1 : u, v > i ? v - 1 : v]);
+  const nextEdges = [], nextDir = new Set();
+  state.edges.forEach(([u, v], idx) => {
+    if (u === i || v === i) return;
+    if (state.dirEdges.has(idx)) nextDir.add(nextEdges.length);
+    nextEdges.push([u > i ? u - 1 : u, v > i ? v - 1 : v]);
+  });
+  state.edges = nextEdges; state.dirEdges = nextDir;
   if (state.start === i) state.start = 0; else if (state.start > i) state.start--;
+  if (selectedNode === i) selectedNode = null;
   state.edgeFrom = null;
 }
 svg.addEventListener('pointerdown', (evt) => {
@@ -1512,46 +1869,85 @@ svg.addEventListener('pointerdown', (evt) => {
   if (nodeEl) {
     const i = +nodeEl.dataset.i;
     if (p && p.pending && p.pending.options.length >= 2 && p.pending.options.includes(i) && !(state.replay && state.replay.index < state.replay.steps.length)) { stopPlay(); applyChoice(i); render(); return; }
-    if (state.mode === 'edge') { if (state.edgeFrom === null) state.edgeFrom = i; else if (state.edgeFrom === i) state.edgeFrom = null; else { if (!hasEdge(state.edgeFrom, i)) state.edges.push([Math.min(state.edgeFrom, i), Math.max(state.edgeFrom, i)]); state.edgeFrom = null; resetPlay(); save(); } render(); return; }
+    if (state.mode === 'edge') {
+      if (state.edgeFrom === null) state.edgeFrom = i;
+      else if (state.edgeFrom === i) state.edgeFrom = null;
+      else {
+        if (state.directed) {
+          state.dirEdges.add(state.edges.length);
+          state.edges.push([state.edgeFrom, i]);
+        } else if (!hasEdge(state.edgeFrom, i)) {
+          state.edges.push([Math.min(state.edgeFrom, i), Math.max(state.edgeFrom, i)]);
+        }
+        state.edgeFrom = null; resetPlay(); save();
+      }
+      render(); return;
+    }
     if (state.mode === 'delete') { deleteNode(i); resetPlay(); save(); render(); return; }
     if (state.mode === 'start') { state.start = i; resetPlay(); save(); render(); return; }
     if (state.mode === 'move' || state.mode === 'node') { state.drag = { i, moved: false }; svg.setPointerCapture(evt.pointerId); return; }
     return;
   }
-  if (edgeEl && state.mode === 'delete') { state.edges.splice(+edgeEl.dataset.i, 1); resetPlay(); save(); render(); return; }
+  if (edgeEl && state.mode === 'delete') {
+    const idx = +edgeEl.dataset.i;
+    state.edges.splice(idx, 1);
+    const nextDir = new Set();
+    for (const d of state.dirEdges) if (d < idx) nextDir.add(d); else if (d > idx) nextDir.add(d - 1);
+    state.dirEdges = nextDir;
+    resetPlay(); save(); render(); return;
+  }
   if (state.mode === 'node' && !nodeEl && !edgeEl) {
     if (state.nodes.length >= 32) { flash('At most 32 vertices.'); return; }
     const q = svgPoint(evt); state.nodes.push({ x: q.x, y: q.y }); resetPlay(); save(); render(); return;
   }
   if (state.mode === 'edge') { state.edgeFrom = null; render(); }
 });
-svg.addEventListener('pointermove', (evt) => { if (!state.drag) return; const q = svgPoint(evt); const nd = state.nodes[state.drag.i]; nd.x = q.x; nd.y = q.y; state.drag.moved = true; renderGraph(); });
-svg.addEventListener('pointerup', () => { if (state.drag) { if (state.drag.moved) save(); state.drag = null; } });
+svg.addEventListener('pointermove', (evt) => {
+  if (state.drag) {
+    const q = svgPoint(evt); const nd = state.nodes[state.drag.i]; nd.x = q.x; nd.y = q.y; state.drag.moved = true; renderGraph();
+    return;
+  }
+  if (HAS_WIN) {
+    const nodeEl = evt.target.closest?.('.node');
+    if (nodeEl && state.play) {
+      const id = +nodeEl.dataset.i;
+      tip.show(`Vertex ${id} · ${cname(state.play.colours[id])}`, evt.clientX, evt.clientY);
+    } else tip.hide();
+  }
+});
+svg.addEventListener('pointerup', () => {
+  if (state.drag) {
+    if (state.drag.moved) save();
+    else { selectedNode = state.drag.i; renderInspector(); renderGraph(); }
+    state.drag = null;
+  }
+});
+svg.addEventListener('pointerleave', () => tip.hide());
 svg.addEventListener('dblclick', (evt) => { const nodeEl = evt.target.closest('.node'); if (nodeEl) { state.start = +nodeEl.dataset.i; resetPlay(); save(); render(); } });
 
 // ------------------------------------------------------------ controls
-document.querySelectorAll('header [data-mode]').forEach((b) => b.addEventListener('click', () => { state.mode = b.dataset.mode; state.edgeFrom = null; document.querySelectorAll('header [data-mode]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); render(); }));
+document.querySelectorAll('#toolbar [data-mode]').forEach((b) => b.addEventListener('click', () => { state.mode = b.dataset.mode; state.edgeFrom = null; document.querySelectorAll('#toolbar [data-mode]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); render(); }));
 document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
 $('#k').addEventListener('change', (e) => { const rule = state.def, dropped = chooseColours(+e.target.value); if (dropped) flash(`${dropped} table rows used colours beyond the new palette and were removed.`); if (state.def !== rule) forgetAnalysis(); save(); resetPlay(); render(); });
 $('#preset').addEventListener('change', (e) => { const v = e.target.value; e.target.value = ''; if (v) applyPreset(v); });
-function applyPreset(v) { if (v === 'clear') { state.nodes = []; state.edges = []; state.start = 0; forgetAnalysis(); resetPlay(); save(); render(); return; } const pr = PRESETS[v];
-  // With two agents chosen, a preset made for one agent (a plain graph, or an algorithm of the papers with its graph) loads its graph
-  // only: the agents, their rule and the colours stay, so the graph can be tried with them.  The rule of an algorithm preset is for
-  // one agent; a note says it was not applied.
+function applyPreset(v) {
+  if (v === 'clear') { state.nodes = []; state.edges = []; state.dirEdges = new Set(); state.start = 0; forgetAnalysis(); resetPlay(); save(); render(); return; }
+  const pr = PRESETS[v];
   if (state.agents === 2 && !pr.agents) {
     loadGraphText(pr.text, pr.coords, pr.box);
     if (pr.def) $('#playstatus').insertAdjacentHTML('beforeend', `<div class="banner neutral">Only the graph of this preset was loaded: ${COLOUR_NEED[pr.def] ? COLOUR_NEED[pr.def].name : pr.def} is a rule for one agent, so the two agents and their rule stay.</div>`);
     return;
   }
-  const want = pr.agents || 1; // a preset made for two agents brings them with their rule (A_2x5 or A_2x4) and its colours
+  const want = pr.agents || 1;
   if (want === 2 && pr.def) state.twoRule = pr.def;
   if (want !== state.agents) applyAgents(want);
   if (want === 2) { if (pr.def) setTwoRule(pr.def); state.k = pr.k; $('#k').value = pr.k; loadGraphText(pr.text, pr.coords, pr.box); return; }
-  if (pr.def) { // the preset brings its own rule: rows and code in use would win over it, so they go
+  if (pr.def) {
     if ((state.table.size || state.algoSrc) && !confirm(`This preset uses the rule ${pr.def}. It replaces the rule you have in use (${state.table.size} defined row${state.table.size === 1 ? '' : 's'}${state.algoSrc ? ' and the algorithm' : ''}). Continue?`)) return;
     state.def = pr.def; state.table = new Map(); state.algoSrc = ''; state.algo = null; state.algoError = null;
   }
-  state.k = pr.k; $('#k').value = pr.k; loadGraphText(pr.text, pr.coords, pr.box); }
+  state.k = pr.k; $('#k').value = pr.k; loadGraphText(pr.text, pr.coords, pr.box);
+}
 $('#agents').addEventListener('change', (e) => { applyAgents(+e.target.value === 2 ? 2 : 1); forgetAnalysis(); save(); resetPlay(); render(); });
 $('#two-rule').addEventListener('change', (e) => { setTwoRule(TWO_RULES.includes(e.target.value) ? e.target.value : 'a2c5'); forgetAnalysis(); save(); resetPlay(); render(); });
 $('#b-import-graph').addEventListener('click', () => { $('#graphtext').value = graphText(); $('#graphdialog').showModal(); });
@@ -1561,7 +1957,7 @@ $('#b-graph-close').addEventListener('click', () => $('#graphdialog').close());
 $('#b-graph-apply').addEventListener('click', () => { try { loadGraphText($('#graphtext').value); $('#graphdialog').close(); } catch (err) { alert(err.message); } });
 $('#default').addEventListener('change', (e) => { state.def = e.target.value; if (paperAlgo(state.def) && state.k < COLOUR_NEED[state.def].n) { state.k = COLOUR_NEED[state.def].n; $('#k').value = state.k; } save(); resetPlay(); render(); });
 ['sw-c', 'sw-t', 'sw-p'].forEach((id, j) => $('#' + id).addEventListener('change', (e) => { state.sweep[j] = +e.target.value; save(); resetPlay(); render(); }));
-$('#b-addrow').addEventListener('click', () => { const r = $('#newrow').value.trim(); if (!/^\d+\.[0-9a-f]+$/.test(r)) { alert('A row looks like 1.2010: own colour, a dot, one digit per colour.'); return; } state.table.set(r, { paint: +$('#newpaint').value, target: +$('#newtarget').value }); $('#newrow').value = ''; save(); resetPlay(); render(); });
+$('#b-addrow').addEventListener('click', () => { const r = $('#newrow').value.trim(); if (!/^\d+\.[0-9a-f]+(@\d+)?$/.test(r)) { alert('A row looks like 1.2010: own colour, a dot, one digit per colour.'); return; } state.table.set(r, { paint: +$('#newpaint').value, target: +$('#newtarget').value }); $('#newrow').value = ''; save(); resetPlay(); render(); });
 $('#b-table-import').addEventListener('click', () => { try { state.table = parseTableText($('#tabletext').value); save(); resetPlay(); render(); } catch (err) { alert(err.message); } });
 $('#b-table-export').addEventListener('click', () => { $('#tabletext').value = `# cegis rule k=${state.k} rows=${state.table.size}\n` + tableText(); });
 $('#b-table-clear').addEventListener('click', () => { state.table = new Map(); save(); resetPlay(); render(); });
@@ -1589,31 +1985,211 @@ $('#b-reset').addEventListener('click', () => { resetPlay(); render(); });
 $('#b-step').addEventListener('click', () => { stopPlay(); stepOnce(false); render(); });
 $('#b-auto').addEventListener('click', () => { stopPlay(); stepOnce(true); render(); });
 $('#b-play').addEventListener('click', () => { togglePlay(); });
-$('#speed').addEventListener('input', () => { if (state.playing) tickerSend(playMs()); });
+$('#speed').addEventListener('input', () => { if (HAS_WIN && $('#playback')) $('#playback').dataset.syncedFromSlider = '1'; if (state.playing) tickerSend(playMs()); });
 $('#b-exact').addEventListener('click', () => analyse('exact'));
 $('#b-walks').addEventListener('click', () => analyse('walks'));
 $('#b-cancel').addEventListener('click', () => cancelAnalysis('<div class="banner neutral">Cancelled.</div>'));
-document.addEventListener('keydown', (e) => {
-  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) || $('#graphdialog').open) return;
-  const modes = { n: 'node', e: 'edge', m: 'move', d: 'delete', s: 'start' };
-  if (modes[e.key]) { document.querySelector(`header [data-mode="${modes[e.key]}"]`).click(); }
-  else if (e.key === 'ArrowRight') { stopPlay(); stepOnce(false); render(); }
-  else if (e.key === 'a') { stopPlay(); stepOnce(true); render(); }
-  else if (e.key === ' ') { e.preventDefault(); togglePlay(); }
-});
 
-// ------------------------------------------------------------ frame API
-// A host page talks to this page in an iframe with window.postMessage (docs/embed.js wraps it):
-//   host → frame  { type: 'ma:call', id, method, params }
-//   frame → host  { type: 'ma:result', id, ok, result | error }
-//                 { type: 'ma:event', system: 'workbench', event: 'ready' | 'update', data }
-// ?origin=https://host.example restricts both directions to that origin (default: any).
+// New assumption controls (directed, timing, faults, whiteboard)
+function updateFaultsFromUI() {
+  const kind = $('#opt-fault-kind').value;
+  $('#fault-params-wrap').hidden = kind === 'none';
+  $('#fault-param-label').textContent = kind === 'crash' ? 'Crash step' : 'Seed';
+  state.faults = kind === 'none' ? '' : `${kind}:${$('#opt-fault-agent').value}:${Math.max(0, Math.round(+$('#opt-fault-param').value || 0))}`;
+}
+function syncAssumptionUI() {
+  if (!HAS_WIN) return;
+  $('#opt-directed').checked = state.directed;
+  $('#opt-whiteboard').value = String(state.whiteboard);
+  $('#opt-timing').value = state.timing;
+  if (!state.faults) { $('#opt-fault-kind').value = 'none'; $('#fault-params-wrap').hidden = true; }
+  else {
+    const [k, ag, pr] = state.faults.split(':');
+    $('#opt-fault-kind').value = k || 'none';
+    $('#opt-fault-agent').value = ag || '0';
+    $('#opt-fault-param').value = pr || '2';
+    $('#fault-params-wrap').hidden = !k || k === 'none';
+  }
+}
+$('#opt-directed').addEventListener('change', (e) => { state.directed = e.target.checked; forgetAnalysis(); save(); resetPlay(); render(); });
+$('#opt-whiteboard').addEventListener('change', (e) => { state.whiteboard = Math.max(0, Math.min(16, Math.round(+e.target.value || 0))); forgetAnalysis(); save(); resetPlay(); render(); });
+$('#opt-timing').addEventListener('change', (e) => { state.timing = e.target.value === 'async' ? 'async' : 'sync'; forgetAnalysis(); save(); resetPlay(); render(); });
+for (const id of ['#opt-fault-kind', '#opt-fault-agent', '#opt-fault-param']) {
+  $(id).addEventListener('change', () => { updateFaultsFromUI(); forgetAnalysis(); save(); resetPlay(); render(); });
+}
+
+// Toolbar & browser chrome wiring
+function measureLayout() {
+  if (KIT && KIT.measurePanels) KIT.measurePanels(['toolbar', 'hud', 'tools', 'settings', 'inspector', 'side_drawer', 'legend']);
+}
+function toggleSettings(on = $('#settings').hidden) {
+  $('#settings').hidden = !on;
+  $('#toggle_settings').setAttribute('aria-pressed', String(on));
+  measureLayout();
+}
+function toggleDrawerTab(name) {
+  const dr = $('#side_drawer');
+  if (!dr.hidden && activeTabName === name) { dr.hidden = true; syncDrawerButtons(); }
+  else { switchTab(name, { openDrawer: true }); }
+}
+
+if (HAS_WIN) {
+  $('#play').addEventListener('click', togglePlay);
+  $('#step_event').addEventListener('click', () => { stopPlay(); stepOnce(false); render(); });
+  $('#step_time').addEventListener('click', () => { stopPlay(); stepOnce(true); render(); });
+  $('#reset').addEventListener('click', () => { resetPlay(); render(); });
+  $('#playback').addEventListener('change', () => { delete $('#playback').dataset.syncedFromSlider; if (state.playing) tickerSend(playMs()); });
+  $('#toggle_settings').addEventListener('click', () => toggleSettings());
+  $('#settings_close').addEventListener('click', () => toggleSettings(false));
+  $('#toggle_play').addEventListener('click', () => toggleDrawerTab('play'));
+  $('#toggle_rules').addEventListener('click', () => toggleDrawerTab('rules'));
+  $('#toggle_analysis').addEventListener('click', () => toggleDrawerTab('analysis'));
+  $('#drawer_close').addEventListener('click', () => { $('#side_drawer').hidden = true; syncDrawerButtons(); });
+  $('#defaults').addEventListener('click', () => {
+    state.directed = false; state.timing = 'sync'; state.faults = ''; state.whiteboard = 0; state.agents = 1; state.def = 'sigma'; state.k = 5; state.table = new Map(); state.algoSrc = '';
+    const pr = PRESETS.sketch1; loadGraphText(pr.text, pr.coords, pr.box); syncAssumptionUI(); toast('Restored defaults');
+  });
+  $('#fit').addEventListener('click', () => { $('#svg').setAttribute('viewBox', '0 0 1000 640'); });
+  $('#fullscreen').addEventListener('click', () => {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else document.documentElement.requestFullscreen?.().catch(() => {});
+  });
+  if (innerWidth <= 760) { toggleSettings(false); $('#side_drawer').hidden = true; syncDrawerButtons(); }
+  window.addEventListener('resize', measureLayout);
+
+  // Export menu
+  const closeMenus = () => { $('#export_menu').hidden = true; $('#export_btn').setAttribute('aria-expanded', 'false'); };
+  document.addEventListener('click', (e) => { if (!e.target.closest?.('#export_btn, #export_menu')) closeMenus(); });
+  $('#export_btn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    const open = $('#export_menu').hidden;
+    closeMenus();
+    if (open) { $('#export_menu').hidden = false; $('#export_btn').setAttribute('aria-expanded', 'true'); }
+  });
+  function caseQuery(sp = $('#playback').value) {
+    const parts = [['graph', graphText()], ['k', String(state.k)], ['rule', defaultName()], ['agents', String(state.agents)]];
+    if (state.directed) parts.push(['directed', '1']);
+    if (state.timing === 'async') parts.push(['timing', 'async']);
+    if (state.whiteboard > 0) parts.push(['whiteboard', String(state.whiteboard)]);
+    if (state.faults) parts.push(['faults', state.faults]);
+    if (sp && sp !== '10') parts.push(['speed', sp === 'Infinity' ? 'max' : sp]);
+    return parts.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v).replace(/%2C/g, ',').replace(/%3A/g, ':')}`).join('&');
+  }
+  function caseLink() { return `${KIT.pageAddress()}?${caseQuery()}`; }
+  embedDialog = KIT.buildEmbedDialog({
+    query: (sp) => caseQuery(sp),
+    speeds: () => [...$('#playback').options].map((o) => [o.value, o.textContent]),
+    speed: () => $('#playback').value,
+  }, toast, { frameTitle: 'Colour Exploration Workbench' });
+  KIT.renderIcons($('#embed_dialog'));
+  $('#export_menu').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-export]'); if (!b) return;
+    closeMenus();
+    const what = b.dataset.export;
+    if (what === 'png') {
+      const clone = svg.cloneNode(true);
+      const css = getComputedStyle(document.documentElement);
+      const bg = css.getPropertyValue('--canvas').trim();
+      const styleEl = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+      const vars = ['--canvas', '--surface-solid', '--text', '--text-2', '--accent', '--s-idle', '--s-held', '--e-neutral', '--e-active', '--danger', '--switch-knob', '--border-strong', '--light-1', '--light-2', '--light-3', '--light-4', '--light-5', '--light-6', '--light-8', '--c0', '--c1', '--c2', '--c3', '--c4', '--c5', '--cred', '--cgreen'];
+      styleEl.textContent = `:root{${vars.map((v) => `${v}:${css.getPropertyValue(v).trim()}`).join(';')}}svg{background:${bg}}`;
+      clone.prepend(styleEl);
+      clone.setAttribute('width', '1200'); clone.setAttribute('height', '768');
+      const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml;charset=utf-8' }));
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement('canvas'); c.width = 1200; c.height = 768;
+        const ctx = c.getContext('2d'); ctx.fillStyle = bg; ctx.fillRect(0, 0, 1200, 768); ctx.drawImage(img, 0, 0, 1200, 768);
+        URL.revokeObjectURL(url);
+        const a = document.createElement('a'); a.download = `workbench-step${state.play?.steps.length ?? 0}.png`; a.href = c.toDataURL('image/png'); a.click();
+        toast('Saved PNG image');
+      };
+      img.src = url;
+    } else if (what === 'csv') {
+      const rows = [['step', 'agent', 'vertex', 'row', 'paint', 'target', 'next']];
+      for (const [idx, st] of (state.play?.steps || []).entries()) rows.push([idx, st.agent ?? 0, st.cur, st.row, st.paint, st.target, st.next ?? '']);
+      const a = document.createElement('a'); a.download = 'workbench-ledger.csv'; a.href = URL.createObjectURL(new Blob([rows.map((r) => r.join(',')).join('\n') + '\n'], { type: 'text/csv' })); a.click();
+      toast('Saved CSV ledger');
+    } else if (what === 'link') {
+      const ok = await KIT.copyText(caseLink());
+      toast(ok ? 'Link copied to clipboard' : 'Could not copy link', !ok);
+    } else if (what === 'embed') embedDialog.open();
+  });
+
+  theme = KIT.createTheme({
+    key: 'cew-theme',
+    button: $('#theme'),
+    onChange: () => { if (selectedNode !== null) renderInspector(); },
+  });
+  const urlTheme = URLP.get('theme');
+  theme.apply(urlTheme === 'light' || urlTheme === 'dark' ? urlTheme : theme.current, !(urlTheme === 'light' || urlTheme === 'dark'));
+
+  const cycleSpeed = (dir) => {
+    const sel = $('#playback');
+    sel.selectedIndex = Math.max(0, Math.min(sel.options.length - 1, sel.selectedIndex + dir));
+    sel.dispatchEvent(new Event('change'));
+    toast(`Speed: ${sel.options[sel.selectedIndex].textContent}`);
+  };
+  const setModeKey = (m) => document.querySelector(`#toolbar [data-mode="${m}"]`)?.click();
+  shortcuts = KIT.createShortcuts({
+    overlay: $('#shortcuts'),
+    button: $('#help'),
+    guard: (e) => $('#graphdialog').open || (EMBED && e.key !== ' '),
+    rows: [
+      { label: 'Play / pause', keys: [{ key: ' ', run: togglePlay }] },
+      { label: 'Step (manual adversary)', keys: [{ key: 'ArrowRight', run: () => { stopPlay(); stepOnce(false); render(); } }] },
+      { label: 'Auto step (adversary picks)', keys: [{ key: 'a', run: () => { stopPlay(); stepOnce(true); render(); } }] },
+      { label: 'Reset play', keys: [{ key: 'r', run: () => { resetPlay(); render(); } }] },
+      { label: 'Slower / faster', keys: [{ key: '[', run: () => cycleSpeed(-1) }, { key: ']', run: () => cycleSpeed(1) }] },
+      { label: 'Draw modes: Vertex / Edge / Move / Delete / Start', keys: [
+        { key: 'n', run: () => setModeKey('node') }, { key: 'e', run: () => setModeKey('edge') },
+        { key: 'm', run: () => setModeKey('move') }, { key: 'd', run: () => setModeKey('delete') },
+        { key: 's', run: () => setModeKey('start') },
+      ] },
+      { label: 'Panels: Play / Rules / Analysis', keys: [
+        { key: '1', run: () => toggleDrawerTab('play') }, { key: '2', run: () => toggleDrawerTab('rules') }, { key: '3', run: () => toggleDrawerTab('analysis') },
+      ] },
+      { label: 'Clean view', keys: [{ key: 'h', run: () => { KIT.toggleClean(); measureLayout(); } }] },
+      { label: 'Theme (system / light / dark)', keys: [{ key: 't', run: theme.cycle }] },
+      { label: 'Shortcuts', keys: [{ key: '?', run: () => shortcuts.open(!shortcuts.isOpen) }] },
+      { label: 'Close inspector / menus', keys: [{ key: 'Escape', always: true, run: () => { closeMenus(); if (selectedNode !== null) { selectedNode = null; inspector.show(false); renderGraph(); } } }] },
+      { label: 'Click vertex to inspect · drag to move', show: 'Click' },
+    ],
+  });
+
+  window.cew = {
+    ready: readyPromise,
+    get state() { return state.playing ? 'running' : (state.play?.done ? 'ended' : 'ready'); },
+    get stats() { return state.play ? { steps: state.play.steps.length, visited: state.play.vis.size, n: state.nodes.length, cur: state.play.cur, k: state.k, agents: state.agents } : {}; },
+    renderer: {
+      get frame() { return state.play?.steps.length ?? 0; },
+      get theme() { return KIT.readTokens({ bg: '--canvas', idle: '--s-idle', active: '--e-active' }); },
+      get selected() { return selectedNode; },
+      readTheme: () => { if (selectedNode !== null) renderInspector(); },
+    },
+    select(i) { selectedNode = i; renderInspector(); renderGraph(); },
+    caseLink,
+    get host() { return host; },
+  };
+} else {
+  document.addEventListener('keydown', (e) => {
+    if (['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName) || $('#graphdialog').open) return;
+    const modes = { n: 'node', e: 'edge', m: 'move', d: 'delete', s: 'start' };
+    if (modes[e.key]) { document.querySelector(`#toolbar [data-mode="${modes[e.key]}"]`).click(); }
+    else if (e.key === 'ArrowRight') { stopPlay(); stepOnce(false); render(); }
+    else if (e.key === 'a') { stopPlay(); stepOnce(true); render(); }
+    else if (e.key === ' ') { e.preventDefault(); togglePlay(); }
+  });
+}
+
+// ------------------------------------------------------------ frame API (mm:* + ma:*)
 const FRAME_ORIGIN = URLP.get('origin') || '*';
 function framePost(msg) { if (IN_FRAME) window.parent.postMessage(msg, FRAME_ORIGIN); }
 function frameState() {
   const p = state.play;
   return {
-    system: 'workbench', k: state.k, agents: state.agents, rule: defaultName(), graph: graphText(), start: state.start,
+    system: 'workbench', sim: 'cew', k: state.k, agents: state.agents, rule: defaultName(), graph: graphText(), start: state.start,
+    directed: state.directed, timing: state.timing, whiteboard: state.whiteboard, faults: state.faults,
     tableRows: state.table.size, playing: state.playing,
     play: p ? { cur: p.cur, cur2: state.agents === 2 ? p.cur2 : undefined, colours: p.colours.slice(), visited: [...p.vis].sort((a, b) => a - b), steps: p.steps.length,
       done: p.done ? JSON.parse(JSON.stringify(p.done)) : null,
@@ -1622,10 +2198,16 @@ function frameState() {
   };
 }
 let frameQueued = false;
-function frameUpdate() { if (!IN_FRAME || frameQueued) return; frameQueued = true; Promise.resolve().then(() => { frameQueued = false; framePost({ type: 'ma:event', system: 'workbench', event: 'update', data: frameState() }); }); }
+function frameUpdate() {
+  if (!IN_FRAME || frameQueued) return;
+  frameQueued = true;
+  Promise.resolve().then(() => {
+    frameQueued = false;
+    framePost({ type: 'ma:event', system: 'workbench', event: 'update', data: frameState() });
+    if (host) host.update(state.play?.done ? 'end' : 'update');
+  });
+}
 function frameRule(rule, k, table, agents) {
-  // checked before anything changes: with two agents the colours go with the rule as in the colours box (five are A_2x5,
-  // four A_2x4 or A_2x4n, another number leaves the rule), so a k that would choose another rule than the one asked for is refused
   const kk = k === undefined ? undefined : Math.round(+k);
   if (kk !== undefined && !(kk >= 2 && kk <= 6)) throw new Error('k must be between 2 and 6');
   const two = agents !== undefined ? +agents === 2 : state.agents === 2;
@@ -1649,11 +2231,27 @@ function frameRule(rule, k, table, agents) {
 const FRAME_METHODS = {
   state: () => frameState(),
   presets: () => Object.keys(PRESETS),
-  // the engine itself: a request in its line protocol (see workbench/README.md), answered in the worker
   engine: async ({ request }) => { if (!bytes) throw new Error('engine not loaded'); return await runInWorker(String(request)); },
   loadGraph: ({ text, coords, box }) => { loadGraphText(String(text), coords, box || (coords ? [1000, 640] : undefined)); return frameState(); },
   preset: ({ name }) => { if (!PRESETS[name]) throw new Error(`unknown preset ${name}`); state.table = new Map(); state.algoSrc = ''; state.algo = null; applyPreset(name); return frameState(); },
   setRule: ({ rule, k, table, agents }) => { frameRule(rule, k, table, agents); forgetAnalysis(); save(); resetPlay(); render(); return frameState(); },
+  set: ({ key, value, settings: batch, algorithm, speed } = {}) => {
+    const applyOne = (k, v) => {
+      if (k === 'directed') state.directed = Boolean(v) && v !== '0' && v !== 'false';
+      else if (k === 'timing') state.timing = v === 'async' ? 'async' : 'sync';
+      else if (k === 'whiteboard') state.whiteboard = Math.max(0, Math.min(16, Math.round(+v || 0)));
+      else if (k === 'faults') state.faults = String(v || '');
+      else if (k === 'k') frameRule(undefined, +v);
+      else if (k === 'agents') frameRule(undefined, undefined, undefined, +v);
+      else if (k === 'rule') frameRule(String(v));
+      else if (k === 'preset') FRAME_METHODS.preset({ name: String(v) });
+    };
+    if (algorithm) applyOne('rule', algorithm);
+    if (key) applyOne(key, value);
+    if (batch) for (const [k, v] of Object.entries(batch)) applyOne(k, v);
+    if (speed !== undefined) $('#speed').value = String(Math.max(1, Math.min(10, +speed)));
+    syncAssumptionUI(); forgetAnalysis(); save(); resetPlay(); render(); return frameState();
+  },
   reset: () => { resetPlay(); render(); return frameState(); },
   step: ({ count = 1, choice } = {}) => {
     stopPlay();
@@ -1671,35 +2269,58 @@ const FRAME_METHODS = {
   },
   tab: ({ name }) => { switchTab(name); return name; },
 };
-if (typeof window !== 'undefined') window.addEventListener('message', async (e) => {
-  const m = e.data;
-  if (!m || m.type !== 'ma:call' || e.source !== window.parent) return;
-  if (FRAME_ORIGIN !== '*' && e.origin !== FRAME_ORIGIN) return;
-  const reply = (body) => framePost({ type: 'ma:result', id: m.id, ...body });
-  const fn = Object.prototype.hasOwnProperty.call(FRAME_METHODS, m.method) ? FRAME_METHODS[m.method] : null;
-  if (!fn) { reply({ ok: false, error: `unknown method ${m.method} (${Object.keys(FRAME_METHODS).join(', ')})` }); return; }
-  try { reply({ ok: true, result: await fn(m.params || {}) }); } catch (err) { reply({ ok: false, error: err.message }); }
-});
+
+if (HAS_WIN) {
+  if (KIT && KIT.hostMessages) {
+    host = KIT.hostMessages({ sim: 'cew', origin: URLP.get('origin'), state: frameState, methods: FRAME_METHODS });
+  }
+  window.addEventListener('message', async (e) => {
+    const m = e.data;
+    if (!m || m.type !== 'ma:call' || e.source !== window.parent) return;
+    if (FRAME_ORIGIN !== '*' && e.origin !== FRAME_ORIGIN) return;
+    const reply = (body) => framePost({ type: 'ma:result', id: m.id, ...body });
+    const fn = Object.prototype.hasOwnProperty.call(FRAME_METHODS, m.method) ? FRAME_METHODS[m.method] : null;
+    if (!fn) { reply({ ok: false, error: `unknown method ${m.method} (${Object.keys(FRAME_METHODS).join(', ')})` }); return; }
+    try { reply({ ok: true, result: await fn(m.params || {}) }); } catch (err) { reply({ ok: false, error: err.message }); }
+  });
+}
 
 // ------------------------------------------------------------ start
-// URL parameters (all optional): embed=1 panel=0 tools=0 preset=<name> graph=<n start u-v,...> k=<2..6> rule=<name>
-// agents=<1|2> table=<row paint>target;...> tab=<play|rules|analysis> autoplay=1 speed=<1..10>
-if (EMBED) document.body.classList.add('embed');
+if (EMBED) {
+  if (KIT && KIT.setUpEmbed) {
+    const controls = (URLP.get('controls') ?? 'play,step,reset,speed').split(',').map((c) => c.trim()).filter((c) => KIT.CONTROLS.includes(c));
+    KIT.setUpEmbed({ embed: true, controls: URLP.get('controls') === '0' ? [] : (controls.length ? controls : KIT.DEFAULT_CONTROLS), open: URLP.get('open') !== '0' });
+  } else {
+    document.body.classList.add('embed');
+  }
+  if (URLP.get('panel') === '1') document.body.classList.add('embed-panel');
+}
 if (URLP.get('panel') === '0') document.body.classList.add('nopanel');
 if (URLP.get('tools') === '0') document.body.classList.add('notools');
-const fromUrl = ['preset', 'graph', 'k', 'rule', 'agents', 'table'].some((x) => URLP.has(x));
+const fromUrl = ['preset', 'graph', 'k', 'rule', 'agents', 'table', 'directed', 'timing', 'whiteboard', 'faults'].some((x) => URLP.has(x));
 if ((EMBED || fromUrl) || !restore()) { const pr = PRESETS.sketch1; state.k = 5; loadGraphText(pr.text, pr.coords, pr.box); state.def = 'sigma'; save(); }
 try {
   if (URLP.has('preset')) FRAME_METHODS.preset({ name: URLP.get('preset') });
   if (URLP.has('graph')) loadGraphText(URLP.get('graph'));
+  if (URLP.get('directed') === '1') state.directed = true;
+  if (URLP.get('timing') === 'async') state.timing = 'async';
+  if (URLP.has('whiteboard')) state.whiteboard = Math.max(0, Math.min(16, Math.round(+URLP.get('whiteboard') || 0)));
+  if (URLP.has('faults')) state.faults = URLP.get('faults');
   if (['k', 'rule', 'agents', 'table'].some((x) => URLP.has(x))) frameRule(URLP.get('rule') ?? undefined, URLP.get('k') ?? undefined, URLP.get('table') ?? undefined, URLP.get('agents') ?? undefined);
   if (URLP.has('tab')) switchTab(URLP.get('tab'));
 } catch (err) { flash('URL: ' + String(err.message).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)); }
 $('#k').value = state.k; $('#agents').value = String(state.agents);
-Promise.resolve().then(() => { // after the first render below
+syncAssumptionUI();
+Promise.resolve().then(() => {
   if (URLP.get('speed')) $('#speed').value = URLP.get('speed');
-  if (URLP.get('autoplay') === '1') togglePlay();
+  if (URLP.get('autoplay') === '1') {
+    if (EMBED && KIT && KIT.whenFirstSeen) KIT.whenFirstSeen(togglePlay);
+    else togglePlay();
+  }
+  measureLayout();
+  readyResolve();
   framePost({ type: 'ma:event', system: 'workbench', event: 'ready', data: { methods: Object.keys(FRAME_METHODS), engine: !!engine, state: frameState() } });
+  if (host) host.ready();
 });
 resetPlay(); render();
 })();

@@ -9,11 +9,12 @@
  *     sim.on('update', (s) => console.log(s.state.cur));
  *   </script>
  *
- * Underneath it is a small postMessage protocol any page can speak without this file:
- *   host → frame  { type: 'ma:call', id, method, params }
- *   frame → host  { type: 'ma:result', id, ok, result | error }
- *                 { type: 'ma:event', system, event: 'ready' | 'update', data }
- * The methods of each system are listed in README.md (and in the `ready` event's data.methods).
+ * Speaks the Mobility Matters unified postMessage protocol (`mm:*`) by default, and
+ * accepts both `mm:*` and legacy `ma:*` responses/events for full backward compatibility:
+ *   host → frame  { type: 'mm:call', id, method, params }
+ *   frame → host  { type: 'mm:result', id, ok, result | error }
+ *                 { type: 'mm:ready', sim, methods, state }
+ *                 { type: 'mm:state', sim, event: 'update' | 'end' | 'reply', state }
  */
 (function (global) {
   'use strict';
@@ -47,6 +48,7 @@
     if (!el) throw new Error('embed: no element ' + target);
     var src = url(opts.system || 'dma', opts.params, opts.base);
     var frameOrigin = new URL(src).origin;
+    var protocol = opts.protocol === 'ma' ? 'ma' : 'mm';
     var iframe = document.createElement('iframe');
     iframe.src = src;
     iframe.title = opts.title || SYSTEMS[opts.system || 'dma'].title;
@@ -54,20 +56,33 @@
     iframe.setAttribute('loading', 'lazy');
     el.appendChild(iframe);
 
-    var nextId = 0, waiting = {}, listeners = {}, readyResolve;
+    var nextId = 0, waiting = {}, listeners = {}, readyResolve, isReady = false;
     var ready = new Promise(function (res) { readyResolve = res; });
+    function markReady(data) {
+      if (isReady) return;
+      isReady = true;
+      readyResolve(data);
+      emit('ready', data);
+    }
     function emit(event, data) { (listeners[event] || []).slice().forEach(function (fn) { try { fn(data); } catch (e) { console.error(e); } }); }
     function onMessage(e) {
       if (e.source !== iframe.contentWindow) return;
       if (frameOrigin !== 'null' && e.origin !== frameOrigin) return;
       var m = e.data;
       if (!m || typeof m !== 'object') return;
-      if (m.type === 'ma:result' && waiting[m.id]) {
+      if ((m.type === 'mm:result' || m.type === 'ma:result') && waiting[m.id]) {
         var w = waiting[m.id]; delete waiting[m.id];
         if (m.ok) w.resolve(m.result); else w.reject(new Error(m.error));
+      } else if (m.type === 'mm:ready') {
+        markReady({ methods: m.methods || [], state: m.state, sim: m.sim });
+      } else if (m.type === 'mm:state') {
+        if (m.event === 'update' || m.event === 'end') emit(m.event, m.state);
+      } else if (m.type === 'mm:error' && m.id && waiting[m.id]) {
+        var we = waiting[m.id]; delete waiting[m.id];
+        we.reject(new Error(m.error));
       } else if (m.type === 'ma:event') {
-        if (m.event === 'ready') readyResolve(m.data);
-        emit(m.event, m.data);
+        if (m.event === 'ready') markReady(m.data);
+        else if (protocol === 'ma') emit(m.event, m.data);
       }
     }
     window.addEventListener('message', onMessage);
@@ -81,11 +96,21 @@
           return new Promise(function (resolve, reject) {
             var id = ++nextId;
             waiting[id] = { resolve: resolve, reject: reject };
-            iframe.contentWindow.postMessage({ type: 'ma:call', id: id, method: method, params: params || {} }, frameOrigin === 'null' ? '*' : frameOrigin);
+            iframe.contentWindow.postMessage(
+              { type: protocol + ':call', id: id, method: method, params: params || {} },
+              frameOrigin === 'null' ? '*' : frameOrigin
+            );
           });
         });
       },
-      /** Listens to 'ready' or 'update'; returns a function that stops listening. */
+      /** Sends a direct mm:<command> message (play, pause, step, reset, set, state). */
+      send: function (type, payload) {
+        return ready.then(function () {
+          var msg = Object.assign({ type: type.indexOf(':') >= 0 ? type : 'mm:' + type }, payload || {});
+          iframe.contentWindow.postMessage(msg, frameOrigin === 'null' ? '*' : frameOrigin);
+        });
+      },
+      /** Listens to 'ready', 'update', or 'end'; returns a function that stops listening. */
       on: function (event, fn) {
         (listeners[event] = listeners[event] || []).push(fn);
         return function () { listeners[event] = (listeners[event] || []).filter(function (f) { return f !== fn; }); };
@@ -99,5 +124,5 @@
     };
   }
 
-  global.MobileAutomata = { version: '1', systems: SYSTEMS, url: url, embed: embed };
+  global.MobileAutomata = { version: '2', protocol: 'mm', systems: SYSTEMS, url: url, embed: embed };
 })(typeof window !== 'undefined' ? window : this);

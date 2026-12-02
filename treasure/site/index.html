@@ -4,184 +4,231 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Treasure Hunt</title>
+<script data-theme-init>
+(() => {
+  try {
+    const q = new URLSearchParams(location.search).get("theme");
+    if (q === "light" || q === "dark") { document.documentElement.dataset.theme = q; return; }
+    const t = localStorage.getItem("th-theme");
+    if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+  } catch {}
+})();
+</script>
 <style>
-:root{
-  --paper:#f6f5fa; --surface:#ffffff; --ink:#241f45; --soft:#6a6389; --rule:#d9d5e8; --pen:#4f3a9e; --pen-soft:#ebe6fb;
-  --good:#1f7a55; --good-bg:#e3f3eb; --bad:#b42b2b; --bad-bg:#f9e4e4; --warn:#8a6400; --warn-bg:#f7efd6;
-  --node:#ffffff; --edge:#b9b3d1; --port:#c26a0a; --agent:#e04e67; --root:#2faf9b; --treasure:#e0a21a; --walk:#7c66d6; --seen:#ebe6fb;
-  --mono:ui-monospace,Menlo,Consolas,monospace; --body:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --paper:#141126; --surface:#1c1833; --ink:#ece9f7; --soft:#a9a2c6; --rule:#372f5a; --pen:#b39dff; --pen-soft:#2a2350;
-  --good:#5bcb92; --good-bg:#173226; --bad:#f07070; --bad-bg:#3a1c22; --warn:#e3b341; --warn-bg:#3a3016;
-  --node:#1c1833; --edge:#4a4170; --port:#f0a24a; --treasure:#f4c04e; --walk:#9d87f0; --seen:#2a2350;
-}}
-:root[data-theme="dark"]{
-  --paper:#141126; --surface:#1c1833; --ink:#ece9f7; --soft:#a9a2c6; --rule:#372f5a; --pen:#b39dff; --pen-soft:#2a2350;
-  --good:#5bcb92; --good-bg:#173226; --bad:#f07070; --bad-bg:#3a1c22; --warn:#e3b341; --warn-bg:#3a3016;
-  --node:#1c1833; --edge:#4a4170; --port:#f0a24a; --treasure:#f4c04e; --walk:#9d87f0; --seen:#2a2350;
-}
-*{box-sizing:border-box}
-html,body{height:100%}
-body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body);font-size:14px;line-height:1.4;display:flex;flex-direction:column}
-header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:10px 16px;border-bottom:1px solid var(--rule);background:var(--surface)}
-header h1{font-size:17px;margin:0;font-weight:600}
-header a.home{color:var(--soft);text-decoration:none;font-size:12.5px}
-header a.home:hover{color:var(--pen)}
-#wasm-status{color:var(--soft);font-size:12px}
-button,select,input[type=number],input[type=text],textarea{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--rule);border-radius:7px;padding:5px 8px}
-button{cursor:pointer}
-button:hover{background:var(--pen-soft)}
-button.primary{background:var(--pen);border-color:var(--pen);color:#fff}
-button:disabled{opacity:.45;cursor:default}
-button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--pen);outline-offset:2px}
-main{flex:1;display:grid;grid-template-columns:330px minmax(0,1fr);min-height:0}
-@media (max-width:820px){main{grid-template-columns:1fr}#stage{min-height:60vh}}
-aside{border-right:1px solid var(--rule);background:var(--surface);overflow:auto;padding:12px 14px}
-@media (max-width:820px){aside{border-right:0;border-bottom:1px solid var(--rule);order:2}}
-aside h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--soft);margin:16px 0 6px}
-aside h2:first-child{margin-top:0}
-.field[hidden]{display:none}
-.field{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:5px 0}
-.field span{color:var(--soft);font-size:12.5px}
-.field input[type=number],.field select,.field input[type=text]{width:58%}
-.field.block{display:block}
-.field.block > span{display:block;margin-bottom:4px}
-.field.block[hidden]{display:none}
-.field textarea{width:100%;min-height:70px;font-family:var(--mono);font-size:12px;resize:vertical}
-.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
-.note{color:var(--soft);font-size:12.5px;margin:4px 0}
-.mono{font-family:var(--mono);font-size:12.5px}
-.banner{border-radius:8px;padding:7px 10px;margin:8px 0;font-size:13px}
-.banner.warn{background:var(--warn-bg);color:var(--warn)}
-.banner.bad{background:var(--bad-bg);color:var(--bad)}
-.banner.good{background:var(--good-bg);color:var(--good)}
-dl.status{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:0;font-size:13px}
-dl.status dt{color:var(--soft)}
-dl.status dd{margin:0;font-family:var(--mono);font-size:12.5px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-dl.status b{color:var(--pen)}
-.phases{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0 0}
-.phases span{font:12px var(--mono);padding:1px 7px;border:1px solid var(--rule);border-radius:999px;color:var(--soft)}
-.phases span.cur{color:var(--ink);border-color:var(--pen)}
-.phases span.hit{color:var(--good);border-color:var(--good)}
-#stage{position:relative;min-height:360px;overflow:hidden;background:var(--paper)}
-#canvas{position:absolute;inset:0;touch-action:none;cursor:grab}
-#canvas.dragging{cursor:grabbing}
-#canvas svg{width:100%;height:100%;display:block}
-#legend{position:absolute;right:12px;top:10px;display:flex;gap:10px;flex-wrap:wrap;font-size:12px;background:var(--surface);border:1px solid var(--rule);border-radius:7px;padding:5px 9px;max-width:calc(100% - 24px)}
-#legend i{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-2px;margin-right:4px;border:2px solid var(--edge);background:var(--node)}
-#viewhint{position:absolute;left:12px;bottom:10px;font-size:12px;color:var(--soft)}
-#bar{position:absolute;left:10px;bottom:10px;display:none;gap:6px;align-items:center;flex-wrap:wrap;background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:5px 7px;max-width:calc(100% - 20px)}
-#bar .mono{color:var(--soft)}
-/* the picture (drawn by the Rust engine) */
-.th-graph .edge{stroke:var(--edge);stroke-width:2.5}
-.th-graph .edge.walk{stroke:var(--walk);stroke-width:4;stroke-opacity:.55}
-.th-graph .edge.last{stroke:var(--agent);stroke-width:4;stroke-opacity:1}
-.th-graph .port{fill:var(--port);font:600 11px var(--mono);text-anchor:middle;dominant-baseline:central;paint-order:stroke;stroke:var(--paper);stroke-width:3px}
-.th-graph .port.used{fill:var(--agent);font-size:13px}
-.th-graph .node{cursor:pointer}
-.th-graph .node circle{fill:var(--node);stroke:var(--edge);stroke-width:2.5}
-.th-graph .node:hover circle{stroke:var(--pen)}
-.th-graph .node text{fill:var(--ink);font:600 12px var(--body);text-anchor:middle;dominant-baseline:central;pointer-events:none}
-.th-graph .node.seen circle{fill:var(--seen)}
-.th-graph .node.start circle{stroke:var(--root);stroke-width:4}
-.th-graph .node.treasure circle{stroke:var(--treasure);stroke-width:4}
-.th-graph .node.agent circle{fill:var(--agent)}
-.th-graph .node.agent text{fill:#fff}
-.th-graph .star{fill:var(--treasure);pointer-events:none}
-.th-graph .tag{fill:var(--ink);font:italic 600 15px var(--body);text-anchor:middle;dominant-baseline:central;pointer-events:none;paint-order:stroke;stroke:var(--paper);stroke-width:3px}
-/* embedded (?embed=1): the side panel goes (unless ?panel=1), a compact bar stays (unless ?controls=0) */
-body.embed header{display:none}
-body.embed main{grid-template-columns:1fr}
-body.embed aside{display:none}
-body.embed.panel main{grid-template-columns:300px minmax(0,1fr)}
-body.embed.panel aside{display:block}
-body.embed #bar{display:flex}
-body.embed.panel #bar,body.embed.nocontrols #bar{display:none}
-body.embed #viewhint{display:none}
+/*@kit:tokens.css*/
+/*@kit:chrome.css*/
+/* Treasure Hunt additions styled strictly from kit tokens */
+#stage { background: var(--canvas); }
+#canvas { cursor: grab; }
+#canvas.dragging { cursor: grabbing; }
+#canvas svg { width: 100%; height: 100%; display: block; }
+
+.th-graph .edge { stroke: var(--e-neutral); stroke-width: 2.5; stroke-linecap: round; }
+.th-graph .edge.walk { stroke: var(--s-idle); stroke-width: 3.5; stroke-opacity: 0.45; }
+.th-graph .edge.last { stroke: var(--e-active); stroke-width: 4; stroke-opacity: 1; }
+.th-graph .port { fill: var(--text-2); font: 600 11px var(--mono); text-anchor: middle; dominant-baseline: central; paint-order: stroke; stroke: var(--canvas); stroke-width: 3.5px; pointer-events: none; }
+.th-graph .port.used { fill: var(--e-active); font-size: 13px; }
+.th-graph .node { cursor: pointer; }
+.th-graph .node circle { fill: var(--surface-solid); stroke: var(--e-neutral); stroke-width: 2.5; transition: fill 0.15s, stroke 0.15s; }
+.th-graph .node:hover circle { stroke: var(--accent); }
+.th-graph .node text { fill: var(--text); font: 600 12px var(--font); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.th-graph .node.seen circle { fill: var(--accent-weak); }
+.th-graph .node.start circle { stroke: var(--n-home); stroke-width: 4; }
+.th-graph .node.treasure circle { stroke: var(--n-pebble); stroke-width: 4; }
+.th-graph .node.agent circle { fill: var(--s-idle); }
+.th-graph .node.agent text { fill: var(--switch-knob); }
+.th-graph .star { fill: var(--n-pebble); stroke: var(--text); stroke-width: 0.7; pointer-events: none; transition: opacity 0.25s; }
+.th-graph .tag { fill: var(--text); font: italic 600 14px var(--font); text-anchor: middle; dominant-baseline: central; pointer-events: none; paint-order: stroke; stroke: var(--canvas); stroke-width: 3.5px; }
+.th-graph .sel-ring { fill: none; stroke: var(--accent); stroke-width: 2.5; pointer-events: none; }
+
+/* Geometric domain SVG styling */
+.geo-grid { stroke: var(--border); stroke-width: 1; }
+.geo-axis { stroke: var(--border-strong); stroke-width: 1.5; }
+.geo-origin { fill: var(--surface-solid); stroke: var(--n-home); stroke-width: 3.5; }
+.geo-treasure { fill: var(--n-pebble); stroke: var(--text); stroke-width: 1.5; transition: opacity 0.25s; }
+.geo-treasure.hidden-obs { opacity: 0.35; }
+.geo-agent { stroke: var(--text); stroke-width: 1.5; cursor: pointer; }
+.geo-agent.honest { fill: var(--s-idle); }
+.geo-agent.found { fill: var(--s-moving); }
+.geo-agent.crashed { fill: var(--f-crash); }
+.geo-agent.byz { fill: var(--f-byzantine); }
+.geo-label { fill: var(--text-2); font: 600 11px var(--mono); pointer-events: none; }
+.geo-tag { fill: var(--text-3); font: 600 10px var(--mono); pointer-events: none; }
+
+.mono { font-family: var(--mono); }
+.phases { display: flex; flex-wrap: wrap; gap: 4px; }
+.phases span { font: 11px var(--mono); padding: 1px 6px; border: 1px solid var(--border-strong); border-radius: 999px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.phases span.cur { color: var(--accent); border-color: var(--accent); background: var(--accent-weak); }
+.phases span.hit { color: var(--e-safe); border-color: var(--e-safe); background: var(--m-allowed-fill); }
+
+#legend .sw { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; border: 2px solid var(--e-neutral); background: var(--surface-solid); }
+#legend .sw-agent { background: var(--s-idle); border-color: var(--s-idle); }
+#legend .sw-start { border-color: var(--n-home); }
+#legend .sw-treasure { background: var(--n-pebble); border-color: var(--text); border-radius: 2px; transform: rotate(45deg); }
+#legend .sw-seen { background: var(--accent-weak); border-color: var(--accent); }
+
+.delay-badge { font: 600 10.5px var(--mono); padding: 1px 6px; border-radius: 999px; background: var(--warn-weak); color: var(--warn-text); white-space: nowrap; }
+body.embed #timeline { display: none !important; }
+body.embed.embed-panel #settings { display: flex !important; }
 </style>
 </head>
 <body>
-<header>
-  <a class="home" href="../" title="All simulators">← simulators</a>
-  <h1>Treasure Hunt</h1>
-  <span id="wasm-status">loading engine…</span>
+<div id="stage">
+  <div id="canvas" aria-label="Treasure hunt canvas"></div>
+</div>
+
+<header id="toolbar" class="panel keep" role="toolbar" aria-label="Treasure Hunt controls">
+  <a class="btn brand" href="../" title="All Mobile Automata simulators">
+    <span data-icon="logo" data-size="20"></span><span>TH</span>
+  </a>
+  <select id="algorithm" aria-label="Search mode / sequence" title="Exploration sequence or geometric domain"></select>
+  <button id="examples" class="btn" type="button" aria-haspopup="menu" aria-expanded="false" title="Example configurations">
+    <span data-icon="list" data-size="16"></span><span class="label">Examples</span>
+  </button>
+  <span class="divider"></span>
+  <button id="play" class="btn primary" type="button" title="Play / Pause (Space)">
+    <span data-icon="play" data-size="16"></span><span class="label">Play</span>
+  </button>
+  <button id="step_event" class="btn" type="button" title="Step 1 move / tick (→)">
+    <span data-icon="stepEvent" data-size="16"></span><span class="label">Step</span>
+  </button>
+  <button id="step_time" class="btn" type="button" title="Finish current phase / +5 ticks (Shift + →)">
+    <span data-icon="stepTime" data-size="16"></span><span class="label">Phase</span>
+  </button>
+  <button id="reset" class="btn" type="button" title="Reset run (R)">
+    <span data-icon="reset" data-size="16"></span><span class="label">Reset</span>
+  </button>
+  <select id="playback" aria-label="Playback speed" title="Playback speed ([ / ])">
+    <option value="1">1×</option>
+    <option value="5">5×</option>
+    <option value="10" selected>10×</option>
+    <option value="20">20×</option>
+    <option value="100">100×</option>
+    <option value="Infinity">Max</option>
+    <optgroup label="Per turn">
+      <option value="turn:250">0.25 s/turn</option>
+      <option value="turn:1000">1 s/turn</option>
+      <option value="turn:3000">3 s/turn</option>
+    </optgroup>
+  </select>
+  <span class="divider"></span>
+  <button id="toggle_settings" class="btn" type="button" aria-pressed="true" title="Settings (S)">
+    <span data-icon="sliders" data-size="16"></span><span class="label">Settings</span>
+  </button>
+  <span class="divider"></span>
+  <a id="docs_link" class="btn" href="../docs.html#th-step" title="How it works">
+    <span data-icon="book" data-size="16"></span><span class="label">How it works</span>
+  </a>
 </header>
-<main>
-  <aside>
-    <h2>Graph</h2>
-    <label class="field"><span>Type</span><select id="graph-type"></select></label>
-    <div id="graph-params"></div>
-    <label class="field block" id="edges-field" hidden><span>Edges: <span class="mono">u-v,…</span> (ports in list order), <span class="mono">u.pu-v.pv,…</span> (your ports), optionally after <span class="mono">n start</span></span><textarea id="edges" spellcheck="false" placeholder="8 0 0-1,0-2,1-3,1-4,3-5,4-5,2-6,6-7,7-5">8 0 0-1,0-2,1-3,1-4,3-5,4-5,2-6,6-7,7-5</textarea></label>
-    <div class="row"><button type="button" id="b-build" class="primary">Build graph</button></div>
-    <div id="graph-msg"></div>
 
-    <h2>Start and treasure</h2>
-    <label class="field"><span>Click a vertex to place</span><select id="place"><option value="treasure">the treasure v*</option><option value="start">the start s</option></select></label>
-    <label class="field"><span>Start s</span><input type="number" id="start" min="0" value="0"></label>
-    <label class="field"><span>Treasure v*</span><input type="number" id="treasure" min="0" value="0"></label>
-
-    <h2>Ports</h2>
-    <div class="row"><button type="button" id="b-shuffle">Shuffle</button><button type="button" id="b-unshuffle">Default</button><span class="note" id="port-note"></span></div>
-    <p class="note">Ports are numbered 0 … d − 1 at each vertex, and the two ends of an edge need not agree. The adversary may number them any way, which is what Shuffle tries.</p>
-
-    <h2>Exploration sequences</h2>
-    <label class="field"><span>Sequences</span><select id="sequence"></select></label>
-    <label class="field"><span>Seed</span><input type="number" id="seed" min="1" value="1"></label>
-    <p class="note" id="seq-note"></p>
-
-    <h2>Run</h2>
-    <div class="row">
-      <button type="button" id="b-step" class="primary">Step</button>
-      <button type="button" id="b-play">▶ Play</button>
-      <button type="button" id="b-phase" title="Run to the end of this phase">Phase ⇥</button>
-      <button type="button" id="b-run" title="Run until the agent stands on the treasure">Run to treasure</button>
-      <button type="button" id="b-reset">⟲ Reset</button>
-    </div>
-    <label class="field"><span>Speed</span><input type="range" id="speed" min="1" max="10" value="4"></label>
-
-    <h2>Live status</h2>
-    <dl class="status">
-      <dt>Phase</dt><dd id="s-phase">–</dd>
-      <dt>Sequence</dt><dd id="s-seq">–</dd>
-      <dt>Last move</dt><dd id="s-move">–</dd>
-      <dt>Moves</dt><dd id="s-moves">–</dd>
-      <dt>Distance d</dt><dd id="s-d">–</dd>
-      <dt title="edges with an endpoint at distance less than d from s">e(d)</dt><dd id="s-ed">–</dd>
-      <dt>Graph</dt><dd id="s-nm">–</dd>
-    </dl>
-    <div class="phases" id="phases" aria-label="moves in each phase"></div>
-    <div id="result"></div>
-    <p class="note">In the phases <span class="mono">N = 1, 2, 4, 8, …</span> the agent follows the exploration sequence for size <span class="mono">N</span> from where it stands: entering a vertex by port <span class="mono">p</span>, with term <span class="mono">x</span> it leaves by port <span class="mono">(p + x) mod d</span>, and it stops on the treasure (Ta-Shma and Zwick). At the start it acts as if it had entered by port 0. Once <span class="mono">N ≥ n</span> a universal exploration sequence visits every vertex; real ones are far too long to run, so the random sequences here stand in for them without that guarantee. The engine (graphs, sequences, run, layout and picture) is Rust compiled to WebAssembly.</p>
-  </aside>
-  <div id="stage">
-    <div id="canvas" aria-label="graph"></div>
-    <div id="legend"><span><i style="background:var(--agent);border-color:var(--agent)"></i>agent</span><span><i style="border-color:var(--root)"></i>start s</span><span><i style="border-color:var(--treasure)"></i>treasure v*</span><span><i style="background:var(--seen)"></i>this phase</span></div>
-    <div id="bar">
-      <button type="button" id="e-step" class="primary">Step</button>
-      <button type="button" id="e-play">▶ Play</button>
-      <button type="button" id="e-phase" title="Run to the end of this phase">⇥</button>
-      <button type="button" id="e-reset">⟲</button>
-      <span class="mono" id="e-status"></span>
-    </div>
-    <div id="viewhint">click a vertex to move the treasure · scroll to zoom · drag to pan · double-click to fit</div>
+<section id="settings" class="panel" aria-label="Treasure hunt settings">
+  <div class="panel-head">
+    <h2>Settings</h2>
+    <span id="dirty" class="badge warn" hidden>Reset to apply</span>
+    <span class="spacer"></span>
+    <button id="settings_close" class="btn small sheet-close" type="button" aria-label="Close settings">
+      <span data-icon="close" data-size="15"></span>
+    </button>
   </div>
-</main>
+  <div id="settings_body" class="panel-body"></div>
+  <div class="panel-foot">
+    <span>Changes restart on reset.</span>
+    <span style="display:flex;gap:6px">
+      <button id="apply_settings" class="btn small primary" type="button" hidden>Apply</button>
+      <button id="defaults" class="btn small outline" type="button">Defaults</button>
+    </span>
+  </div>
+</section>
 
+<section id="hud" class="panel" aria-label="Live metrics">
+  <div class="hud-row">
+    <div id="hud_moves" class="hud-time">0</div>
+    <div id="hud_status" class="hud-status">Loading…</div>
+  </div>
+  <div class="progress" aria-label="Phase progress"><div id="hud_progress"></div></div>
+  <div class="hud-plot" title="Competitive ratio: cost / D over time">
+    <canvas id="ratio_spark" aria-label="Competitive ratio sparkline"></canvas>
+  </div>
+  <div class="hud-row"><span class="k">Distance D</span><span id="hud_d" class="v mono">–</span></div>
+  <div class="hud-row"><span class="k">Ratio cost/D</span><span id="hud_ratio" class="v mono">–</span></div>
+  <div class="hud-row hud-extra"><span class="k" id="hud_extra_k">e(d) · Graph</span><span id="hud_extra_v" class="v mono">–</span></div>
+  <div id="phases" class="phases hud-extra" aria-label="Moves per phase"></div>
+  <div id="hud_last" class="last-event hud-extra">Ready</div>
+</section>
+
+<section id="inspector" class="panel" aria-label="Inspector" hidden></section>
+
+<div id="turn_caption" class="panel" aria-live="polite" hidden>
+  <div id="cap_head" class="cap-head"></div>
+  <div id="cap_body" class="cap-body"></div>
+</div>
+
+<div id="legend" class="panel" aria-label="Legend">
+  <span class="item"><i class="sw sw-agent"></i>Agent <span id="leg_agents" class="count">1</span></span>
+  <span class="item"><i class="sw sw-start"></i>Start s</span>
+  <span class="item"><i class="sw sw-treasure"></i>Treasure v*</span>
+  <span class="item"><i class="sw sw-seen"></i>Searched <span id="leg_seen" class="count">1</span></span>
+</div>
+
+<div id="timeline" class="panel" aria-label="Run history">
+  <button id="step_back" class="btn small" type="button" title="Step back (←)" aria-label="Step back">
+    <span data-icon="stepBack" data-size="15"></span>
+  </button>
+  <input id="tl_range" type="range" min="0" max="0" value="0" aria-label="Step scrubber">
+  <span id="tl_delay" class="delay-badge" hidden></span>
+  <span id="tl_label" class="tl-label">Move 0 / 0</span>
+</div>
+
+<div id="tools" class="panel" aria-label="View tools">
+  <button id="zoom_in" class="btn" type="button" title="Zoom in (+)" aria-label="Zoom in"><span data-icon="plus" data-size="16"></span></button>
+  <button id="zoom_out" class="btn" type="button" title="Zoom out (−)" aria-label="Zoom out"><span data-icon="minus" data-size="16"></span></button>
+  <button id="fit" class="btn" type="button" title="Fit view (F)" aria-label="Fit"><span data-icon="fit" data-size="16"></span></button>
+  <button id="export_btn" class="btn" type="button" aria-haspopup="menu" aria-expanded="false" title="Export & share" aria-label="Export"><span data-icon="download" data-size="16"></span></button>
+  <button id="fullscreen" class="btn" type="button" title="Fullscreen" aria-label="Fullscreen"><span data-icon="fullscreen" data-size="16"></span></button>
+  <button id="theme" class="btn" type="button" title="Theme (T)" aria-label="Theme"><span data-icon="moon" data-size="16"></span></button>
+  <button id="help" class="btn" type="button" title="Keyboard shortcuts (?)" aria-label="Shortcuts"><span data-icon="help" data-size="16"></span></button>
+</div>
+
+<div id="examples_menu" class="panel menu" role="menu" hidden></div>
+<div id="export_menu" class="panel menu" role="menu" hidden>
+  <button class="btn" type="button" data-export="png"><span data-icon="image" data-size="15"></span>Image (PNG)</button>
+  <button class="btn" type="button" data-export="csv"><span data-icon="table" data-size="15"></span>Metrics (CSV)</button>
+  <button class="btn" type="button" data-export="link"><span data-icon="chain" data-size="15"></span>Copy link</button>
+  <button class="btn" type="button" data-export="embed"><span data-icon="code" data-size="15"></span>Embed in a web page…</button>
+</div>
+
+<div id="shortcuts" class="overlay" hidden></div>
+<div id="tip" hidden></div>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+
+<script data-kit>
+window.MMKit = window.MMKit || {};
+(() => {
+  const __KIT = window.MMKit;
+  /*@kit:icons.js*/
+  /*@kit:shell.js*/
+  /*@kit:settings-kit.js*/
+  /*@kit:link-kit.js*/
+})();
+</script>
 <script>
 const WASM_B64 = null; /* the build inlines the engine here for the standalone page */
 (async function () {
 'use strict';
+const KIT = window.MMKit;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const URLP = new URLSearchParams(location.search);
-const IN_FRAME = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+const IN_FRAME = (() => { try { return window.self !== window.top; } catch { return true; } })();
 const EMBED = URLP.has('embed') ? URLP.get('embed') !== '0' : IN_FRAME;
 const FRAME_ORIGIN = URLP.get('origin') || '*';
-if (EMBED) document.body.classList.add('embed');
-if (URLP.get('panel') === '1') document.body.classList.add('panel');
-if (URLP.get('controls') === '0') document.body.classList.add('nocontrols');
-if (URLP.get('theme') === 'dark' || URLP.get('theme') === 'light') document.documentElement.dataset.theme = URLP.get('theme');
+
+KIT.renderIcons();
+const toast = KIT.createToast($('#toast'));
+const tip = KIT.createTip($('#tip'));
+
+let readyResolve;
+const readyPromise = new Promise((r) => { readyResolve = r; });
 
 // ------------------------------------------------------------ engine (wasm)
 async function wasmBytes() {
@@ -201,10 +248,12 @@ try {
     ex.free_result(o); ex.dealloc(p, b.length);
     return JSON.parse(s);
   };
-  $('#wasm-status').textContent = `engine ready (${(bytes.byteLength / 1024).toFixed(0)} KB of WebAssembly)`;
-} catch (e) { $('#wasm-status').textContent = 'engine failed to load: ' + e.message; return; }
+} catch (e) {
+  $('#hud_status').textContent = 'Engine error';
+  toast('Engine failed to load: ' + e.message, true);
+  return;
+}
 
-// A request in the engine's line protocol from an object: params become graph.<key>, arrays repeat the key.
 function request(cmd, o = {}) {
   let s = `cmd ${cmd}\n`;
   const put = (k, v) => { if (v === undefined || v === null || v === '') return; if (Array.isArray(v)) v.forEach((x) => put(k, x)); else s += `${k} ${String(v).replace(/[\r\n]+/g, ' ')}\n`; };
@@ -216,200 +265,931 @@ function request(cmd, o = {}) {
 }
 const must = (r) => { if (r.status !== 'ok') throw new Error(r.message); return r; };
 
-// ------------------------------------------------------------ forms from the engine's catalog
+// ------------------------------------------------------------ catalog-driven schema
 const CAT = call('cmd catalog');
-function fill(sel, items, value) { sel.innerHTML = items.map((i) => `<option value="${esc(i.key)}">${esc(i.label)}</option>`).join(''); if (value) sel.value = value; }
-function paramInputs(box, defs) {
-  box.innerHTML = defs.map((p) => `<label class="field"><span>${esc(p.label)}</span><input type="number" data-key="${esc(p.key)}" id="g-${esc(p.key)}" value="${p.default}" min="${p.min}" max="${p.max}"></label>`).join('');
-}
-function readParams(box) { const o = {}; box.querySelectorAll('[data-key]').forEach((el) => { if (el.value !== '') o[el.dataset.key] = Math.round(+el.value); }); return o; }
-const graphDef = () => CAT.graphs.find((g) => g.key === $('#graph-type').value);
-function onGraphType() { paramInputs($('#graph-params'), graphDef().params); $('#edges-field').hidden = $('#graph-type').value !== 'custom'; }
-fill($('#graph-type'), CAT.graphs, 'example'); onGraphType();
-fill($('#sequence'), CAT.sequences, 'example');
-$('#graph-type').addEventListener('change', onGraphType);
 
-// ------------------------------------------------------------ the run
-let snap = null, graph = null, view = null;
-const nameOf = (v) => (graph && graph.names ? graph.names[v] : String(v));
-function apply(r, { fit = false } = {}) {
-  must(r);
-  $('#graph-msg').innerHTML = '';   // whatever worked clears the last error
-  if (r.graph) { graph = r.graph; if (fit) view = null; }
-  snap = r; render(); frameUpdate();
-  return r;
-}
-function seqText(st) {
-  const w = st.window, terms = w.terms.map((x, j) => (w.from + j === st.term && st.next !== null ? `<b>${x}</b>` : x));
-  return `(${w.from > 0 ? '…, ' : ''}${terms.join(', ')}${w.from + w.terms.length < st.length ? ', …' : ''})`;
-}
-function render() {
-  const st = snap.state, l = snap.last;
-  if (snap.svg !== undefined) {
-    $('#canvas').innerHTML = snap.svg;
-    const svg = $('#canvas svg');
-    if (view) svg.setAttribute('viewBox', view.join(' '));
+const gParamEntries = [];
+for (const g of CAT.graphs) {
+  for (const p of g.params) {
+    gParamEntries.push({
+      key: `gp_${g.key}_${p.key}`, group: 'topology', parent: 'graph', label: p.label, kind: 'number',
+      min: p.min, max: p.max, step: 1, value: p.default,
+      showIf: (v) => v.mode === 'graph' && v.graph === g.key,
+      _graphKey: g.key, _paramKey: p.key,
+    });
   }
-  const fmt = (k) => Number(k).toLocaleString('en-US');
-  $('#s-phase').innerHTML = st.found ? `N = ${st.foundPhase}: on the treasure` : `N = ${st.N}, term ${fmt(st.term + 1)} of ${fmt(st.length)}${st.illustrative ? ' (illustrative)' : ''}`;
-  $('#s-seq').innerHTML = seqText(st);
-  $('#s-move').textContent = l ? `at ${nameOf(l.from)}, entered by ${l.p}, x = ${l.x}: leaves by (${l.p} + ${l.x}) mod ${l.degree} = ${l.exit}, into ${nameOf(l.to)} by ${l.arrive}` : 'none yet (the start counts as port 0)';
-  $('#s-moves').textContent = fmt(st.moves);
-  $('#s-d').textContent = st.d; $('#s-ed').textContent = st.ed; $('#s-nm').textContent = `n = ${st.n}, m = ${st.m}`;
-  $('#phases').innerHTML = st.phases.map((p, j) => { const last = j === st.phases.length - 1; return `<span class="${last ? (st.found ? 'hit' : 'cur') : ''}" title="phase N = ${p.N}: ${p.moves} of ${p.length} moves">N=${p.N}: ${fmt(p.moves)}${last && !st.found && !st.stopped ? '/' + fmt(p.length) : ''}</span>`; }).join('');
-  let res = '';
-  if (st.found) {
-    const G = st.guaranteedPhase;
-    res = st.moves === 0 ? 'The treasure is at the start: found with 0 moves.' : `Found the treasure in phase N = ${st.foundPhase} after <b>${fmt(st.moves)}</b> move${st.moves === 1 ? '' : 's'}. The algorithm does not use the distance d = ${st.d}: a universal exploration sequence is sure to reach the treasure only from the phase N = ${G}, the first with N ≥ n = ${st.n}.`;
-    if (st.moves > 0 && st.foundPhase > G) res += st.sequence === 'example' && G <= 8 ? ` Phase N = ${G} did not reach it: the simple example's sequences are short illustrations, not universal exploration sequences.` : ` Phase N = ${G} did not reach it: a random sequence is not guaranteed to be universal.`;
-    res = `<div class="banner good">${res}</div>`;
-  } else if (st.stopped) res = `<div class="banner bad">Stopped after ${fmt(st.moves)} moves without finding the treasure.</div>`;
-  $('#result').innerHTML = res;
-  $('#e-status').textContent = st.found ? `found in phase N = ${st.foundPhase} after ${fmt(st.moves)} moves` : `phase N = ${st.N} · ${fmt(st.moves)} moves · d = ${st.d}, n = ${st.n}`;
-  for (const id of ['#b-step', '#b-play', '#b-phase', '#b-run', '#e-step', '#e-play', '#e-phase']) $(id).disabled = st.found || st.stopped;
-  if (st.found || st.stopped) stopPlay();
-  $('#start').value = st.start; $('#treasure').value = st.treasure;
-  $('#start').max = $('#treasure').max = st.n - 1;
-  $('#sequence').value = st.sequence; $('#seed').value = st.seed;
-  $('#port-note').textContent = graph.portseed ? `shuffled (#${graph.portseed})` : (graph.kind === 'custom' ? 'as in the list' : 'default');
-  $('#b-unshuffle').disabled = !graph.portseed;
-  $('#seq-note').textContent = st.sequence === 'example' ? "The simple example's sequences are short illustrations, not universal exploration sequences; from N = 16 on the run continues with random sequences of length N³." : 'Each term is drawn from 0 … N − 1 (seeded); a random sequence of this length stands in for a universal exploration sequence and is not guaranteed to visit every vertex.';
 }
 
-// the seed field as a whole number (the engine takes one out of range to the nearest end), or nothing when empty
-const seedField = () => ($('#seed').value === '' ? undefined : Math.round(+$('#seed').value));
-function buildFromForm() {
-  const o = { graph: $('#graph-type').value, params: readParams($('#graph-params')), sequence: $('#sequence').value, seed: seedField() };
-  if (o.graph === 'custom') o.edges = $('#edges').value;
-  return o;
-}
-function build(o) {
-  stopPlay();
-  const r = apply(call(request('build', o)), { fit: true });
-  // the form shows what was built (an API or URL call may have chosen it)
-  $('#graph-type').value = r.graph.kind; onGraphType();
-  // with the values the engine used: a missing one is the default, one out of range its nearest end
-  const def = CAT.graphs.find((g) => g.key === r.graph.kind), given = o.params || {};
-  for (const p of def ? def.params : []) {
-    const el = $(`#g-${p.key}`), v = given[p.key];
-    if (el) el.value = v === undefined || v === '' || !Number.isFinite(+v) ? p.default : Math.min(p.max, Math.max(p.min, Math.round(+v)));
-  }
-  if (o.edges) $('#edges').value = o.edges;
-  $('#graph-msg').innerHTML = '';
-  return r;
-}
-const step = (count = 1) => apply(call(request('step', { count })));
-const reset = () => { stopPlay(); return apply(call('cmd reset')); };
-const place = (o) => { stopPlay(); return apply(call(request('place', o))); };
+const SCHEMA = {
+  TABS: [['setup', 'Setup'], ['model', 'Model'], ['timing', 'Timing']],
+  GROUPS: [
+    { id: 'topology', label: 'Space & topology', tab: 'setup', open: true },
+    { id: 'start', label: 'Start & treasure', tab: 'setup', open: true },
+    { id: 'movement', label: 'Search & motion', tab: 'model', open: true },
+    { id: 'visibility', label: 'Communication', tab: 'model', open: true },
+    { id: 'faults', label: 'Faults', tab: 'model', open: false },
+    { id: 'scheduler', label: 'Scheduler', tab: 'timing', open: false },
+  ],
+  SETTINGS: [
+    { key: 'mode', group: 'topology', label: 'Domain', kind: 'select', value: 'graph',
+      options: [['graph', 'Port-labelled graph'], ['geometric', 'Geometric domain (line / plane)']],
+      hint: 'Choose between port-labelled graph exploration sequences and discrete geometric search.' },
+    { key: 'graph', group: 'topology', parent: 'mode', label: 'Graph family', kind: 'select', value: 'example',
+      options: CAT.graphs.map((g) => [g.key, g.label]),
+      showIf: (v) => v.mode === 'graph' },
+    ...gParamEntries,
+    { key: 'edges', group: 'topology', parent: 'graph', label: 'Custom edges', kind: 'text',
+      value: '8 0 0-1,0-2,1-3,1-4,3-5,4-5,2-6,6-7,7-5',
+      showIf: (v) => v.mode === 'graph' && v.graph === 'custom',
+      dialog: { id: 'edges_dialog', title: 'Custom edge list', label: 'Edges',
+        help: '<code>u-v,…</code> or <code>u.pu-v.pv,…</code>, optionally prefixed by <code>n start</code>.' },
+      status: (v) => ({ text: `${v.edges.split(',').length} edge entries` }) },
+    { key: 'geo_domain', group: 'topology', parent: 'mode', label: 'Geometric space', kind: 'select', value: 'line',
+      options: [['line', '1D Line (cow-path doubling)'], ['plane', '2D Plane (square spiral)']],
+      showIf: (v) => v.mode === 'geometric' },
+    { key: 'geo_treasure', group: 'topology', parent: 'mode', label: 'Treasure coords', kind: 'line', value: '6',
+      placeholder: 'line: x   plane: x,y',
+      showIf: (v) => v.mode === 'geometric',
+      hint: 'Target coordinates (single integer x for line, x,y for plane).' },
 
-// play: a timer; each tick does the moves that are due, so a slow tick catches up
-const RATES = [0.7, 1, 2, 4, 8, 16, 40, 100, 400, 2000];   // moves per second for speed 1..10
-let timer = null, tickAt = 0;
-const playMs = () => 1000 / RATES[Math.max(1, Math.min(10, +$('#speed').value)) - 1];
-function startPlay() {
-  if (timer || !snap || snap.state.found || snap.state.stopped) return;
-  tickAt = performance.now() - playMs();
-  timer = setInterval(() => {
-    const now = performance.now(), due = Math.min(20000, Math.floor((now - tickAt) / playMs()));
-    if (due < 1) return; tickAt += due * playMs();
-    try { step(due); } catch (err) { stopPlay(); }
-  }, Math.max(16, playMs() / 2));
-  for (const id of ['#b-play', '#e-play']) $(id).textContent = '❚❚ Pause';
-  frameUpdate();
-}
-function stopPlay() {
-  if (timer) { clearInterval(timer); timer = null; frameUpdate(); }
-  for (const id of ['#b-play', '#e-play']) $(id).textContent = '▶ Play';
-}
-const togglePlay = () => (timer ? stopPlay() : startPlay());
-$('#speed').addEventListener('input', () => { if (timer) { stopPlay(); startPlay(); } });
+    { key: 'click_role', group: 'start', label: 'Click vertex to', kind: 'select', value: 'treasure', local: true,
+      options: [['treasure', 'Place treasure v*'], ['start', 'Place start s'], ['inspect', 'Inspect vertex']],
+      showIf: (v) => v.mode === 'graph' },
+    { key: 'start', group: 'start', label: 'Start vertex s', kind: 'number', min: 0, max: 500, step: 1, value: 0,
+      showIf: (v) => v.mode === 'graph' },
+    { key: 'treasure', group: 'start', label: 'Treasure vertex v*', kind: 'number', min: 0, max: 500, step: 1, value: 0,
+      showIf: (v) => v.mode === 'graph' },
+    { key: 'portseed', group: 'start', label: 'Port shuffle seed', kind: 'number', min: 0, max: 999999, step: 1, value: 0, dice: 'Shuffle port labels',
+      showIf: (v) => v.mode === 'graph',
+      hint: '0 = default port numbering; >0 = adversarial port shuffle.' },
+    { key: 'speeds', group: 'start', label: 'Agent speeds', kind: 'line', value: '1,2',
+      placeholder: 'e.g. 1 or 1,2,1',
+      showIf: (v) => v.mode === 'geometric',
+      hint: 'Comma-separated speeds (1..32 unit moves/tick) for up to 16 agents starting at the origin.' },
 
-// an error shows under the graph form until the next action that works; the start, treasure and seed
-// fields go back to the values in use
-const tryIt = (fn) => {
-  try { fn(); $('#graph-msg').innerHTML = ''; }
-  catch (err) {
-    const m = String(err.message); $('#graph-msg').innerHTML = `<div class="banner bad">${esc(m.charAt(0).toUpperCase() + m.slice(1))}.</div>`;
-    if (snap) render();
-  }
+    { key: 'sequence', group: 'movement', label: 'Exploration sequence', kind: 'select', value: 'example',
+      options: CAT.sequences.map((s) => [s.key, s.label]),
+      showIf: (v) => v.mode === 'graph',
+      hint: 'Doubling-phase exploration sequence (Ta-Shma & Zwick).' },
+    { key: 'seed', group: 'movement', label: 'Sequence seed', kind: 'number', min: 1, max: 999999, step: 1, value: 1, dice: 'Random sequence seed',
+      showIf: (v) => v.mode === 'graph' },
+    { key: 'treasure_delay', group: 'movement', label: 'Treasure delay', kind: 'number', min: 0, max: 500, step: 1, value: 0,
+      hint: 'Delayed treasure: target becomes discoverable after this many moves / ticks.' },
+    { key: 'treasure_move', group: 'movement', label: 'Treasure motion', kind: 'select', value: 'none',
+      options: [['none', 'Stationary'], ['forward', 'Moving · forward'], ['bounce', 'Moving · bounce'], ['random', 'Moving · random']],
+      hint: 'Optional periodic relocation of the treasure after it appears.' },
+    { key: 'treasure_period', group: 'movement', parent: 'treasure_move', label: 'Move period', kind: 'number', min: 1, max: 200, step: 1, value: 2,
+      showIf: (v) => v.treasure_move !== 'none' },
+
+    { key: 'communication', group: 'visibility', label: 'Communication', kind: 'select', value: 'wireless',
+      options: [['f2f', 'Face-to-face (co-located)'], ['sr', 'Short-range (Manhattan r)'], ['wireless', 'Wireless (global)']],
+      showIf: (v) => v.mode === 'geometric' },
+    { key: 'radius', group: 'visibility', parent: 'communication', label: 'Radio radius', kind: 'number', min: 1, max: 100, step: 1, value: 2,
+      showIf: (v) => v.mode === 'geometric' && v.communication === 'sr' },
+    { key: 'comm_fixed', group: 'visibility', label: 'Graph communication', kind: 'fixed', value: 'none', local: true,
+      text: 'Single agent (no comms)', showIf: (v) => v.mode === 'graph',
+      hint: 'Fixed: one deterministic agent on the port-labelled graph.' },
+
+    { key: 'geo_fault_kind', group: 'faults', label: 'Agent faults', kind: 'select', value: 'none',
+      options: [['none', 'None'], ['crash', 'Crash'], ['byzantine', 'Byzantine']],
+      showIf: (v) => v.mode === 'geometric' },
+    { key: 'geo_fault_agent', group: 'faults', parent: 'geo_fault_kind', label: 'Faulty agent ID', kind: 'number', min: 0, max: 15, step: 1, value: 1,
+      showIf: (v) => v.mode === 'geometric' && v.geo_fault_kind !== 'none' },
+    { key: 'geo_fault_param', group: 'faults', parent: 'geo_fault_kind', label: 'Tick / seed', kind: 'number', min: 0, max: 9999, step: 1, value: 3,
+      showIf: (v) => v.mode === 'geometric' && v.geo_fault_kind !== 'none' },
+    { key: 'faults_fixed', group: 'faults', label: 'Graph faults', kind: 'fixed', value: 'none', local: true,
+      text: 'Not modelled here', showIf: (v) => v.mode === 'graph',
+      hint: 'Fixed: single fault-free agent in graph mode.' },
+
+    { key: 'sched_fixed', group: 'scheduler', label: 'Timing', kind: 'fixed', value: 'sync', local: true,
+      text: 'Synchronous ticks', hint: 'Fixed: deterministic moves or simultaneous unit substeps per tick.' },
+  ],
 };
-$('#b-build').addEventListener('click', () => tryIt(() => build(buildFromForm())));
-$('#b-shuffle').addEventListener('click', () => { stopPlay(); apply(call(request('ports', { portseed: 1 + Math.floor(Math.random() * 999999) }))); });
-$('#b-unshuffle').addEventListener('click', () => { stopPlay(); apply(call(request('ports', { portseed: 0 }))); });
-$('#sequence').addEventListener('change', () => { stopPlay(); apply(call(request('sequence', { sequence: $('#sequence').value }))); });
-$('#seed').addEventListener('change', () => tryIt(() => { stopPlay(); apply(call(request('sequence', { seed: seedField() }))); }));
-$('#start').addEventListener('change', () => tryIt(() => place({ start: $('#start').value })));
-$('#treasure').addEventListener('change', () => tryIt(() => place({ treasure: $('#treasure').value })));
-for (const id of ['#b-step', '#e-step']) $(id).addEventListener('click', () => { stopPlay(); step(1); });
-for (const id of ['#b-play', '#e-play']) $(id).addEventListener('click', togglePlay);
-for (const id of ['#b-phase', '#e-phase']) $(id).addEventListener('click', () => { stopPlay(); apply(call('cmd phase')); });
-for (const id of ['#b-reset', '#e-reset']) $(id).addEventListener('click', reset);
-$('#b-run').addEventListener('click', () => { stopPlay(); apply(call('cmd run')); });
-document.addEventListener('keydown', (e) => {
-  if (['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(e.target.tagName)) return;
-  if (e.key === 'ArrowRight') { stopPlay(); step(1); } else if (e.key === ' ') { e.preventDefault(); togglePlay(); } else if (e.key === 'r') reset();
+
+// Populate toolbar selector
+$('#algorithm').innerHTML = CAT.sequences.map((s) => `<option value="graph:${esc(s.key)}">Graph · ${esc(s.label)}</option>`).join('')
+  + `<optgroup label="Geometric domain"><option value="geo:line">Geometric · 1D Line</option><option value="geo:plane">Geometric · 2D Plane</option></optgroup>`;
+
+let dirty = false;
+function setDirty(on) {
+  dirty = Boolean(on);
+  $('#dirty').hidden = !dirty;
+  $('#apply_settings').hidden = !dirty;
+}
+
+const settings = KIT.buildSettings($('#settings_body'), SCHEMA, (key, values) => {
+  if (key === 'click_role') return;
+  if (key === 'mode' || key === 'geo_domain' || key === 'sequence') {
+    syncAlgoSelect();
+    if (key === 'geo_domain' && values.mode === 'geometric') {
+      settings.set('geo_treasure', values.geo_domain === 'plane' ? '3,-2' : '6', false);
+    }
+  }
+  setDirty(true);
+}, { storage: 'th' });
+
+function syncAlgoSelect() {
+  const v = settings.values;
+  $('#algorithm').value = v.mode === 'geometric' ? `geo:${v.geo_domain}` : `graph:${v.sequence}`;
+}
+$('#algorithm').addEventListener('change', (e) => {
+  const val = e.target.value;
+  if (val.startsWith('geo:')) {
+    const dom = val.slice(4);
+    settings.set('mode', 'geometric', false);
+    settings.set('geo_domain', dom, false);
+    if (dom === 'plane' && !settings.values.geo_treasure.includes(',')) settings.set('geo_treasure', '3,-2', false);
+    if (dom === 'line' && settings.values.geo_treasure.includes(',')) settings.set('geo_treasure', '6', false);
+    setDirty(false);
+    runGeometric(0);
+  } else {
+    const seq = val.slice(6);
+    const wasGeo = settings.values.mode === 'geometric';
+    settings.set('mode', 'graph', false);
+    settings.set('sequence', seq, false);
+    setDirty(false);
+    if (wasGeo) build(buildOptsFromSettings());
+    else try { apply(call(request('sequence', { sequence: seq })), { resetHistory: true }); syncUrl(); } catch (err) { toast(err.message, true); }
+  }
 });
 
-// ------------------------------------------------------------ zoom, pan, and clicking a vertex
+function readGraphParams(v) {
+  const o = {};
+  for (const s of gParamEntries) if (s._graphKey === v.graph) o[s._paramKey] = Math.round(+v[s.key]);
+  return o;
+}
+function treasureMoveSpec(v) {
+  return v.treasure_move === 'none' ? 'none' : `${Math.max(1, Math.round(+v.treasure_period || 2))}:${v.treasure_move}`;
+}
+function buildOptsFromSettings(v = settings.values) {
+  const o = {
+    graph: v.graph,
+    params: readGraphParams(v),
+    sequence: v.sequence,
+    seed: Math.max(1, Math.round(+v.seed || 1)),
+    portseed: Math.max(0, Math.round(+v.portseed || 0)),
+    treasure_delay: Math.max(0, Math.round(+v.treasure_delay || 0)),
+    treasure_move: treasureMoveSpec(v),
+  };
+  if (v.graph === 'custom') o.edges = v.edges;
+  return o;
+}
+
+// ------------------------------------------------------------ examples menu
+const EXAMPLES = [
+  { label: 'Mobility Matters Atlas Example', note: '13 moves, found in phase N = 8', kind: 'graph', build: { graph: 'example', sequence: 'example', treasure_delay: 0, treasure_move: 'none' } },
+  { label: 'Random Graph (n = 16, N³)', note: 'Seeded exploration sequence', kind: 'graph', build: { graph: 'random', params: { n: 16, seed: 3 }, sequence: 'n3', treasure_delay: 0, treasure_move: 'none' } },
+  { label: 'Delayed Treasure (delay = 8)', note: 'Treasure appears after 8 moves', kind: 'graph', build: { graph: 'example', sequence: 'example', treasure_delay: 8, treasure_move: 'none' } },
+  { label: 'Moving Treasure (bounce)', note: 'Relocates every 3 moves', kind: 'graph', build: { graph: 'cycle', params: { n: 10 }, sequence: 'n3', treasure_delay: 0, treasure_move: '3:bounce' } },
+  { label: 'Geometric Line (2 agents, wireless)', note: 'Cow-path doubling, speeds 1 & 2', kind: 'geo', geo: { geo_domain: 'line', geo_treasure: '10', speeds: '1,2', communication: 'wireless', geo_fault_kind: 'none', treasure_delay: 0, treasure_move: 'none' } },
+  { label: 'Geometric Plane Spiral (SR + Byzantine)', note: '2D square spiral, short-range radio, 1 Byzantine agent', kind: 'geo', geo: { geo_domain: 'plane', geo_treasure: '3,-2', speeds: '1,2,1', communication: 'sr', radius: 3, geo_fault_kind: 'byzantine', geo_fault_agent: 2, geo_fault_param: 7, treasure_delay: 0, treasure_move: 'none' } },
+];
+$('#examples_menu').innerHTML = EXAMPLES.map((ex, i) =>
+  `<button class="btn menu-item" type="button" role="menuitem" data-ex="${i}"><span class="text"><span class="title">${esc(ex.label)}</span><span class="note">${esc(ex.note)}</span></span></button>`
+).join('');
+$('#examples').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const menu = $('#examples_menu'), open = menu.hidden;
+  closeMenus();
+  if (open) {
+    const r = $('#examples').getBoundingClientRect();
+    menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - 260))}px`;
+    menu.style.top = `${r.bottom + 6}px`;
+    menu.style.right = 'auto'; menu.style.bottom = 'auto';
+    menu.hidden = false;
+    $('#examples').setAttribute('aria-expanded', 'true');
+  }
+});
+$('#examples_menu').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-ex]'); if (!b) return;
+  closeMenus();
+  const ex = EXAMPLES[+b.dataset.ex];
+  try {
+    if (ex.kind === 'geo') {
+      settings.set('mode', 'geometric', false);
+      for (const [k, v] of Object.entries(ex.geo)) settings.set(k, v, false);
+      syncAlgoSelect(); setDirty(false);
+      runGeometric(0);
+    } else {
+      settings.set('mode', 'graph', false);
+      build(ex.build);
+    }
+    toast(`Loaded: ${ex.label}`);
+  } catch (err) { toast(err.message, true); }
+});
+
+// ------------------------------------------------------------ run state, sparkline, inspector
+let snap = null, graph = null, view = null;
+let geoSnap = null, geoTicks = 0, geoTrails = [];
+let selectedNode = null;
+let runHistory = [], historyIdx = -1;
+let ratioSeries = []; // cost / D samples
+let simState = 'loading';
+const nameOf = (v) => (graph && graph.names ? graph.names[v] : String(v));
+
+const inspector = KIT.createInspector($('#inspector'), {
+  noun: 'vertex',
+  onClose: () => { selectedNode = null; inspector.show(false); renderOverlay(); },
+  onCenter: () => { if (selectedNode !== null && graph?.positions?.[selectedNode]) centerOnNode(selectedNode); },
+});
+
+function centerOnNode(v) {
+  const [x, y] = graph.positions[v], cur = curView();
+  if (cur) setView([x - cur[2] / 2, y - cur[3] / 2, cur[2], cur[3]]);
+}
+
+function drawSparkline() {
+  const c = $('#ratio_spark');
+  if (!c) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = c.clientWidth || 208, h = c.clientHeight || 55;
+  c.width = w * dpr; c.height = h * dpr;
+  const ctx = c.getContext('2d');
+  ctx.scale(dpr, dpr);
+  const tok = KIT.readTokens({ bg: '--surface-2', line: '--accent', found: '--e-safe', text: '--text-3', border: '--border' });
+  ctx.fillStyle = tok.bg;
+  ctx.fillRect(0, 0, w, h);
+  if (ratioSeries.length < 2) {
+    ctx.fillStyle = tok.text; ctx.font = '11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('cost / D ratio', w / 2, h / 2);
+    return;
+  }
+  const maxV = Math.max(1, ...ratioSeries);
+  const pad = 6;
+  ctx.strokeStyle = tok.border; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(pad, h - pad); ctx.lineTo(w - pad, h - pad); ctx.stroke();
+  ctx.strokeStyle = (settings.values.mode === 'geometric' ? geoSnap?.found : snap?.state.found) ? tok.found : tok.line;
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ratioSeries.forEach((val, i) => {
+    const x = pad + ((w - 2 * pad) * i) / (ratioSeries.length - 1);
+    const y = h - pad - ((h - 2 * pad) * val) / maxV;
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  ctx.fillStyle = tok.text; ctx.font = '600 10px ui-monospace, Menlo, monospace'; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
+  ctx.fillText(`${ratioSeries[ratioSeries.length - 1].toFixed(2)}×`, w - 5, 3);
+}
+
+function renderInspector() {
+  if (settings.values.mode === 'geometric') {
+    if (selectedNode === null || !geoSnap || !geoSnap.agents[selectedNode]) { inspector.show(false); return; }
+    const a = geoSnap.agents[selectedNode];
+    const st = a.crashed ? 'Crashed' : a.byzantine ? 'Byzantine' : a.located ? 'Found target' : a.receivedReport ? 'Informed' : 'Searching';
+    const dot = a.crashed ? 'var(--f-crash)' : a.byzantine ? 'var(--f-byzantine)' : a.located ? 'var(--s-moving)' : 'var(--s-idle)';
+    inspector.title(`Agent ${a.id}`, `<span class="chip"><span class="dot" style="background:${dot}"></span>${st}</span>`);
+    inspector.rows('identity', [['Agent ID', `#${a.id}`], ['Speed', `${a.speed} u/tick`], ['Fault', a.crashed ? 'Crash' : a.byzantine ? 'Byzantine' : 'Honest']]);
+    inspector.rows('position', [['Coords', `(${a.position[0]}, ${a.position[1]})`], ['Distance walked', String(a.distance)]]);
+    inspector.rows('view', [['Communication', geoSnap.communication], ['Report received', a.receivedReport ? 'True sighting' : a.receivedFalseReport ? 'False (Byzantine)' : 'None']]);
+    inspector.caption(`${geoSnap.domain} geometric domain`);
+    inspector.rows('memory', [['Located physically', a.located ? 'Yes' : 'No']]);
+    inspector.rows('next', [['Route', geoSnap.domain === 'line' ? 'Doubling cow-path' : 'Square spiral']]);
+    inspector.why(a.located ? 'Reached the treasure coordinates personally.' : a.receivedReport ? 'Received a true discovery report within communication range.' : 'Follows its deterministic geometric search trajectory.', 'Geometric search');
+    inspector.show(true);
+    return;
+  }
+  if (selectedNode === null || !snap || !graph || selectedNode >= graph.n) { inspector.show(false); return; }
+  const v = selectedNode, st = snap.state;
+  const isAgent = st.cur === v, isStart = st.start === v, isTr = st.treasure === v;
+  const dot = isAgent ? 'var(--s-idle)' : isTr ? 'var(--n-pebble)' : isStart ? 'var(--n-home)' : 'var(--e-neutral)';
+  const chipLabel = isAgent ? 'Agent' : isTr ? 'Treasure v*' : isStart ? 'Start s' : 'Vertex';
+  inspector.title(`Vertex ${nameOf(v)}`, `<span class="chip"><span class="dot" style="background:${dot}"></span>${chipLabel}</span>`);
+  inspector.rows('identity', [
+    ['Observer ID', `v${v} (${nameOf(v)})`],
+    ['Role', isTr ? 'Treasure v* (observer)' : isStart ? 'Start s' : 'Graph vertex'],
+  ]);
+  const pos = graph.positions?.[v] || [0, 0];
+  inspector.rows('position', [['Coords', `${pos[0].toFixed(1)}, ${pos[1].toFixed(1)}`], ['Degree', String(graph.degrees[v])]]);
+  const adj = [];
+  graph.edges.forEach(([u, w, pu, pw]) => {
+    if (u === v) adj.push({ port: pu, to: w });
+    if (w === v) adj.push({ port: pw, to: u });
+  });
+  adj.sort((a, b) => a.port - b.port);
+  inspector.rows('view', [['Ports', adj.map((a) => `p${a.port}–${nameOf(a.to)}`).join(', ')]]);
+  inspector.caption(`Port ordering at vertex ${nameOf(v)}`);
+  inspector.rows('memory', [
+    ['Phase N', String(st.N)],
+    ['Term x', st.next === null ? 'done' : String(st.next)],
+    ['Entry port p', isAgent ? (st.entry === null ? '0 (start)' : String(st.entry)) : '—'],
+  ]);
+  if (isAgent && st.next !== null) {
+    const p = st.entry === null ? 0 : st.entry, deg = graph.degrees[v], exit = (p + st.next) % deg;
+    inspector.rows('next', [['Formula', `(${p} + ${st.next}) mod ${deg} = ${exit}`]]);
+    inspector.why(`In phase N = ${st.N}, entering by port ${p} with sequence term x = ${st.next}, the agent leaves via port (${p} + ${st.next}) mod ${deg} = ${exit}.`, 'Ta-Shma & Zwick step');
+  } else {
+    inspector.rows('next', [['Next move', isAgent ? 'Halted on target' : 'No agent here']]);
+    inspector.why(st.found ? `Treasure found in phase N = ${st.foundPhase} after ${st.moves} moves.` : null, '', 'Select the vertex holding the agent to see the port formula.');
+  }
+  inspector.show(true);
+}
+
+// ------------------------------------------------------------ graph mode apply & render
+function recordHistory(r) {
+  if (!r || !r.state) return;
+  const entry = { state: r.state, last: r.last, svg: r.svg ?? (snap ? snap.svg : '') };
+  if (runHistory.length && runHistory[runHistory.length - 1].state.moves === r.state.moves) runHistory[runHistory.length - 1] = entry;
+  else { runHistory.push(entry); if (runHistory.length > 2000) runHistory.shift(); }
+  historyIdx = runHistory.length - 1;
+  const d = Math.max(1, r.state.d);
+  const ratio = r.state.moves / d;
+  if (ratioSeries.length === 0 || runHistory.length > ratioSeries.length) ratioSeries.push(ratio);
+  else ratioSeries[ratioSeries.length - 1] = ratio;
+  if (ratioSeries.length > 200) ratioSeries.shift();
+}
+
+function apply(r, { fit = false, resetHistory = false } = {}) {
+  must(r);
+  if (r.graph) { graph = r.graph; if (fit) view = null; }
+  snap = r;
+  if (resetHistory) { runHistory = []; historyIdx = -1; ratioSeries = []; }
+  recordHistory(r);
+  simState = r.state.found || r.state.stopped ? 'ended' : (timer ? 'running' : 'ready');
+  renderGraphMode();
+  frameUpdate(r.state.found || r.state.stopped ? 'end' : 'update');
+  return r;
+}
+
+function renderOverlay() {
+  const svg = $('#canvas svg');
+  if (!svg || settings.values.mode === 'geometric' || !graph) return;
+  let ov = svg.querySelector('.th-overlay');
+  if (!ov) { ov = document.createElementNS('http://www.w3.org/2000/svg', 'g'); ov.setAttribute('class', 'th-overlay'); svg.appendChild(ov); }
+  if (selectedNode !== null && graph.positions[selectedNode]) {
+    const [x, y] = graph.positions[selectedNode];
+    ov.innerHTML = `<circle class="sel-ring" cx="${x}" cy="${y}" r="21.5"/>`;
+  } else ov.innerHTML = '';
+}
+
+function renderTimeline(cur, max, unit = 'Move') {
+  const tl = $('#tl_range');
+  tl.max = String(Math.max(0, max));
+  tl.value = String(Math.max(0, Math.min(cur, max)));
+  $('#step_back').disabled = cur <= 0;
+  $('#tl_label').textContent = `${unit} ${cur} / ${max}`;
+  const delay = Math.max(0, Math.round(+settings.values.treasure_delay || 0));
+  const db = $('#tl_delay');
+  if (delay > 0) { db.hidden = false; db.textContent = `appears @ ${delay}`; }
+  else db.hidden = true;
+}
+
+function renderGraphMode(viewSnap = null) {
+  const curSnap = viewSnap || snap;
+  if (!curSnap) return;
+  const st = curSnap.state, l = curSnap.last;
+  if (curSnap.svg !== undefined) {
+    $('#canvas').innerHTML = curSnap.svg;
+    const svg = $('#canvas svg');
+    if (svg && view) svg.setAttribute('viewBox', view.join(' '));
+    renderOverlay();
+  }
+  const fmt = (k) => Number(k).toLocaleString('en-US');
+  $('#hud_moves').textContent = fmt(st.moves);
+  const statusEl = $('#hud_status');
+  if (st.found) { statusEl.textContent = `Found (N=${st.foundPhase})`; statusEl.className = 'hud-status ended'; }
+  else if (st.stopped) { statusEl.textContent = 'Stopped'; statusEl.className = 'hud-status ended'; }
+  else { statusEl.textContent = `Phase N=${st.N}`; statusEl.className = 'hud-status'; }
+  const pct = st.found ? 100 : (st.length ? Math.round(((st.term + 1) / st.length) * 100) : 0);
+  $('#hud_progress').style.width = `${pct}%`;
+  $('#hud_d').textContent = String(st.d);
+  const ratio = st.d > 0 ? (st.moves / st.d).toFixed(2) + '×' : (st.moves === 0 ? '0.00×' : '∞');
+  $('#hud_ratio').textContent = ratio;
+  $('#hud_extra_k').textContent = 'e(d) · Graph';
+  $('#hud_extra_v').textContent = `${st.ed} · n=${st.n}, m=${st.m}`;
+  $('#phases').innerHTML = st.phases.map((p, j) => {
+    const last = j === st.phases.length - 1;
+    return `<span class="${last ? (st.found ? 'hit' : 'cur') : ''}">N=${p.N}:${fmt(p.moves)}</span>`;
+  }).join('');
+  $('#hud_last').textContent = l
+    ? `${nameOf(l.from)} → ${nameOf(l.to)} · (${l.p}+${l.x})%${l.degree}=${l.exit}`
+    : (st.found ? 'Treasure at start (0 moves)' : 'Start counts as port 0');
+
+  $('#leg_agents').textContent = '1';
+  $('#leg_seen').textContent = String(curSnap.svg ? (curSnap.svg.match(/node[^"]*seen/g) || []).length : 1);
+
+  const done = st.found || st.stopped;
+  $('#step_event').disabled = done;
+  $('#step_time').disabled = done;
+  if (done) stopPlay();
+
+  const cap = $('#turn_caption');
+  const showCap = Boolean(l && ($('#playback').value.startsWith('turn:') || EMBED));
+  cap.hidden = !showCap;
+  if (showCap && l) {
+    $('#cap_head').textContent = `Move ${st.moves} · Phase N = ${l.N}`;
+    $('#cap_body').textContent = `At ${nameOf(l.from)}, entered port ${l.p} with term x = ${l.x} → exited port (${l.p} + ${l.x}) mod ${l.degree} = ${l.exit} into ${nameOf(l.to)}.`;
+  }
+
+  drawSparkline();
+  renderTimeline(historyIdx, Math.max(0, runHistory.length - 1), 'Step');
+  renderInspector();
+  measureLayout();
+}
+
+// ------------------------------------------------------------ geometric domain mode (line / plane)
+function geoOpts(ticks) {
+  const v = settings.values;
+  const o = {
+    domain: v.geo_domain,
+    treasure: v.geo_treasure || (v.geo_domain === 'plane' ? '3,-2' : '6'),
+    speeds: v.speeds || '1,2',
+    communication: v.communication || 'wireless',
+    count: ticks,
+    treasure_delay: Math.max(0, Math.round(+v.treasure_delay || 0)),
+    treasure_move: treasureMoveSpec(v),
+  };
+  if (o.communication === 'sr') o.radius = Math.max(1, Math.round(+v.radius || 2));
+  if (v.geo_fault_kind !== 'none') o.faults = `${v.geo_fault_kind}:${Math.round(+v.geo_fault_agent || 0)}:${Math.round(+v.geo_fault_param || 0)}`;
+  return o;
+}
+
+function runGeometric(ticks = 0, { resetSeries = true } = {}) {
+  stopPlay();
+  geoTicks = Math.max(0, ticks);
+  const r = must(call(request('geometric', geoOpts(geoTicks))));
+  geoSnap = r;
+  if (resetSeries) {
+    ratioSeries = [];
+    geoTrails = r.agents.map((a) => [[...a.position]]);
+  } else {
+    r.agents.forEach((a, i) => {
+      if (!geoTrails[i]) geoTrails[i] = [[0, 0]];
+      const last = geoTrails[i][geoTrails[i].length - 1];
+      if (!last || last[0] !== a.position[0] || last[1] !== a.position[1]) geoTrails[i].push([...a.position]);
+    });
+  }
+  const D = Math.max(1, Math.abs(r.treasure[0]) + Math.abs(r.treasure[1]));
+  ratioSeries.push(r.ticks / D);
+  if (ratioSeries.length > 200) ratioSeries.shift();
+  simState = r.found ? 'ended' : (timer ? 'running' : 'ready');
+  renderGeometric();
+  syncUrl();
+  frameUpdate(r.found ? 'end' : 'update');
+  return r;
+}
+
+function renderGeometric() {
+  const r = geoSnap;
+  if (!r) return;
+  const isPlane = r.domain === 'plane';
+  const pts = [[0, 0], r.treasure, ...r.agents.map((a) => a.position), ...geoTrails.flat()];
+  let maxX = 6, maxY = isPlane ? 6 : 2;
+  for (const [x, y] of pts) { maxX = Math.max(maxX, Math.abs(x) + 2); if (isPlane) maxY = Math.max(maxY, Math.abs(y) + 2); }
+  const W = 800, H = 520, cx = W / 2, cy = H / 2;
+  const scale = isPlane ? Math.min((W - 140) / (2 * maxX), (H - 120) / (2 * maxY)) : (W - 140) / (2 * maxX);
+  const sx = (x) => cx + x * scale;
+  const sy = (y) => cy - y * scale;
+
+  let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Geometric ${r.domain} search">`;
+  // Grid & axes
+  const step = maxX > 20 ? 5 : maxX > 10 ? 2 : 1;
+  for (let gx = -Math.ceil(maxX); gx <= Math.ceil(maxX); gx += step) {
+    const px = sx(gx);
+    s += `<line class="geo-grid" x1="${px}" y1="${isPlane ? 30 : cy - 12}" x2="${px}" y2="${isPlane ? H - 30 : cy + 12}"/>`;
+    if (gx % (step * 2) === 0 || !isPlane) s += `<text class="geo-tag" x="${px}" y="${cy + 26}" text-anchor="middle">${gx}</text>`;
+  }
+  if (isPlane) {
+    for (let gy = -Math.ceil(maxY); gy <= Math.ceil(maxY); gy += step) {
+      const py = sy(gy);
+      s += `<line class="geo-grid" x1="40" y1="${py}" x2="${W - 40}" y2="${py}"/>`;
+      if (gy !== 0 && gy % (step * 2) === 0) s += `<text class="geo-tag" x="${cx - 10}" y="${py + 3}" text-anchor="end">${gy}</text>`;
+    }
+    s += `<line class="geo-axis" x1="${cx}" y1="30" x2="${cx}" y2="${H - 30}"/>`;
+  }
+  s += `<line class="geo-axis" x1="40" y1="${cy}" x2="${W - 40}" y2="${cy}"/>`;
+
+  // Origin
+  s += `<circle class="geo-origin" cx="${cx}" cy="${cy}" r="8"/><text class="geo-label" x="${cx}" y="${cy - 14}" text-anchor="middle">0</text>`;
+
+  // Trails
+  const TRAIL_LIGHTS = ['var(--light-1)', 'var(--light-2)', 'var(--light-3)', 'var(--light-4)', 'var(--light-5)', 'var(--light-6)', 'var(--light-7)', 'var(--light-8)'];
+  geoTrails.forEach((tr, idx) => {
+    if (tr.length < 2) return;
+    const offY = isPlane ? 0 : (idx - (r.agents.length - 1) / 2) * 14;
+    const d = tr.map(([x, y], j) => `${j === 0 ? 'M' : 'L'}${sx(x).toFixed(1)},${(sy(y) + offY).toFixed(1)}`).join(' ');
+    s += `<path d="${d}" fill="none" style="stroke:${TRAIL_LIGHTS[idx % 8]};stroke-width:2;opacity:0.5"/>`;
+  });
+
+  // Treasure diamond
+  const [tx, ty] = [sx(r.treasure[0]), sy(r.treasure[1])];
+  const hiddenObs = !r.found && !r.treasureActive;
+  s += `<polygon class="geo-treasure${hiddenObs ? ' hidden-obs' : ''}" points="${tx},${ty - 11} ${tx + 11},${ty} ${tx},${ty + 11} ${tx - 11},${ty}"/>`;
+  s += `<text class="geo-label" x="${tx}" y="${ty - 16}" text-anchor="middle">v*${hiddenObs ? ' (observer)' : ''}</text>`;
+
+  // Agents
+  r.agents.forEach((a, idx) => {
+    const offY = isPlane ? 0 : (idx - (r.agents.length - 1) / 2) * 14;
+    const ax = sx(a.position[0]), ay = sy(a.position[1]) + offY;
+    const cls = a.crashed ? 'crashed' : a.byzantine ? 'byz' : a.located ? 'found' : 'honest';
+    s += `<g class="geo-node" data-agent="${a.id}">`;
+    if (a.byzantine) s += `<circle cx="${ax}" cy="${ay}" r="13" fill="none" style="stroke:var(--f-byzantine);stroke-width:2"/>`;
+    s += `<circle class="geo-agent ${cls}" cx="${ax}" cy="${ay}" r="9"/>`;
+    if (a.crashed) s += `<path d="M${ax - 4},${ay - 4}L${ax + 4},${ay + 4}M${ax + 4},${ay - 4}L${ax - 4},${ay + 4}" style="stroke:var(--switch-knob);stroke-width:2"/>`;
+    s += `<text class="geo-label" x="${ax}" y="${ay - 13}" text-anchor="middle">A${a.id}</text></g>`;
+  });
+  s += '</svg>';
+  $('#canvas').innerHTML = s;
+  if (view) $('#canvas svg')?.setAttribute('viewBox', view.join(' '));
+
+  const D = Math.abs(r.treasure[0]) + Math.abs(r.treasure[1]);
+  $('#hud_moves').textContent = String(r.ticks);
+  const statusEl = $('#hud_status');
+  statusEl.textContent = r.found ? `Found @ t=${r.discovery.tick}` : (r.treasureActive ? `${r.domain} · searching` : 'Treasure delayed');
+  statusEl.className = r.found ? 'hud-status ended' : 'hud-status';
+  $('#hud_progress').style.width = r.found ? '100%' : `${Math.min(95, r.ticks * 4)}%`;
+  $('#hud_d').textContent = String(D);
+  $('#hud_ratio').textContent = D > 0 ? `${(r.ticks / D).toFixed(2)}×` : '0.00×';
+  $('#hud_extra_k').textContent = 'Team · Comm';
+  $('#hud_extra_v').textContent = `${r.agents.length} · ${r.communication}`;
+  $('#phases').innerHTML = r.agents.map((a) => `<span class="${a.located ? 'hit' : a.receivedReport ? 'cur' : ''}">A${a.id}:(${a.position[0]}${isPlane ? ',' + a.position[1] : ''})</span>`).join('');
+  $('#hud_last').textContent = r.discovery
+    ? `Agent ${r.discovery.agent} found at t=${r.discovery.tick} (${r.discovery.position.join(',')})`
+    : `Tick ${r.ticks} · ${r.agents.filter((a) => a.receivedReport).length} informed`;
+
+  $('#leg_agents').textContent = String(r.agents.length);
+  $('#leg_seen').textContent = String(r.agents.reduce((acc, a) => acc + a.distance, 0));
+  $('#step_event').disabled = r.found;
+  $('#step_time').disabled = r.found;
+  if (r.found) stopPlay();
+  drawSparkline();
+  renderTimeline(geoTicks, Math.max(geoTicks, 50), 'Tick');
+  renderInspector();
+  measureLayout();
+}
+
+// ------------------------------------------------------------ build / step / reset / play
+function syncSettingsFromBuild(o, r) {
+  const entries = {
+    mode: 'graph',
+    graph: r.graph.kind,
+    start: r.state.start,
+    treasure: r.state.treasure,
+    sequence: r.state.sequence,
+    seed: r.state.seed,
+    portseed: r.graph.portseed,
+  };
+  if (o.edges) entries.edges = o.edges;
+  if (o.treasure_delay !== undefined) entries.treasure_delay = +o.treasure_delay;
+  if (o.treasure_move && o.treasure_move !== 'none') {
+    const [per, m] = String(o.treasure_move).split(':');
+    if (m) { entries.treasure_move = m; entries.treasure_period = +per || 2; }
+  } else if (o.treasure_move === 'none') entries.treasure_move = 'none';
+  for (const [k, v] of Object.entries(o.params || {})) {
+    const sk = `gp_${r.graph.kind}_${k}`;
+    if (sk in settings.values) entries[sk] = +v;
+  }
+  for (const [k, v] of Object.entries(entries)) settings.set(k, v, false);
+  syncAlgoSelect();
+  setDirty(false);
+}
+
+function build(o) {
+  stopPlay();
+  const r = apply(call(request('build', o)), { fit: true, resetHistory: true });
+  syncSettingsFromBuild(o, r);
+  syncUrl();
+  return r;
+}
+function step(count = 1) {
+  if (settings.values.mode === 'geometric') return runGeometric(geoTicks + count, { resetSeries: false });
+  if (historyIdx < runHistory.length - 1) historyIdx = runHistory.length - 1;
+  return apply(call(request('step', { count })));
+}
+function phaseStep() {
+  if (settings.values.mode === 'geometric') return runGeometric(geoTicks + 5, { resetSeries: false });
+  return apply(call('cmd phase'));
+}
+function reset() {
+  stopPlay();
+  if (dirty) {
+    setDirty(false);
+    if (settings.values.mode === 'geometric') return runGeometric(0, { resetSeries: true });
+    try { return build(buildOptsFromSettings()); } catch (err) { toast(err.message, true); return snap; }
+  }
+  if (settings.values.mode === 'geometric') return runGeometric(0, { resetSeries: true });
+  return apply(call('cmd reset'), { resetHistory: true });
+}
+const place = (o) => { stopPlay(); return apply(call(request('place', o)), { resetHistory: true }); };
+
+let timer = null, tickAt = 0;
+function setPlayButton(playing) {
+  const b = $('#play');
+  b.innerHTML = `${KIT.icon(playing ? 'pause' : 'play', 16)}<span class="label">${playing ? 'Pause' : 'Play'}</span>`;
+  b.setAttribute('aria-pressed', String(playing));
+}
+function startPlay() {
+  if (timer) return;
+  const isGeo = settings.values.mode === 'geometric';
+  if (isGeo ? geoSnap?.found : (snap?.state.found || snap?.state.stopped)) reset();
+  const val = $('#playback').value;
+  if (val === 'Infinity') {
+    if (isGeo) runGeometric(200, { resetSeries: false });
+    else apply(call('cmd run'));
+    return;
+  }
+  setPlayButton(true);
+  simState = 'running';
+  const stepMs = val.startsWith('turn:') ? (Number(val.slice(5)) || 1000) : (1000 / Math.max(1, Number(val) || 10));
+  tickAt = performance.now() - stepMs;
+  timer = setInterval(() => {
+    const now = performance.now(), due = val.startsWith('turn:') ? 1 : Math.min(2000, Math.floor((now - tickAt) / stepMs));
+    if (due < 1) return;
+    tickAt += due * stepMs;
+    try { step(due); } catch { stopPlay(); }
+  }, Math.max(16, Math.min(100, stepMs / 2)));
+  frameUpdate('update');
+}
+function stopPlay() {
+  if (timer) { clearInterval(timer); timer = null; simState = 'paused'; frameUpdate('update'); }
+  setPlayButton(false);
+}
+const togglePlay = () => (timer ? stopPlay() : startPlay());
+
+$('#play').addEventListener('click', togglePlay);
+$('#step_event').addEventListener('click', () => { stopPlay(); step(1); });
+$('#step_time').addEventListener('click', () => { stopPlay(); phaseStep(); });
+$('#reset').addEventListener('click', reset);
+$('#apply_settings').addEventListener('click', () => {
+  setDirty(false);
+  try {
+    if (settings.values.mode === 'geometric') runGeometric(0, { resetSeries: true });
+    else build(buildOptsFromSettings());
+    toast('Applied settings');
+  } catch (err) { toast(err.message, true); }
+});
+$('#defaults').addEventListener('click', () => { settings.reset(); build(buildOptsFromSettings()); toast('Restored defaults'); });
+$('#playback').addEventListener('change', () => { syncUrl(); if (timer) { stopPlay(); startPlay(); } });
+
+$('#step_back').addEventListener('click', () => {
+  stopPlay();
+  if (settings.values.mode === 'geometric') { if (geoTicks > 0) runGeometric(geoTicks - 1, { resetSeries: false }); return; }
+  if (historyIdx > 0) { historyIdx--; renderGraphMode(runHistory[historyIdx]); }
+});
+$('#tl_range').addEventListener('input', (e) => {
+  stopPlay();
+  if (settings.values.mode === 'geometric') { runGeometric(+e.target.value, { resetSeries: false }); return; }
+  historyIdx = Math.max(0, Math.min(runHistory.length - 1, +e.target.value));
+  renderGraphMode(runHistory[historyIdx]);
+});
+
+function toggleSettings(on = $('#settings').hidden) {
+  $('#settings').hidden = !on;
+  $('#toggle_settings').setAttribute('aria-pressed', String(on));
+  measureLayout();
+}
+$('#toggle_settings').addEventListener('click', () => toggleSettings());
+$('#settings_close').addEventListener('click', () => toggleSettings(false));
+if (innerWidth <= 760) toggleSettings(false);
+
+// ------------------------------------------------------------ zoom, pan, click to place / inspect
 const canvas = $('#canvas');
 const curView = () => { const svg = canvas.querySelector('svg'); return svg ? svg.getAttribute('viewBox').split(/\s+/).map(Number) : null; };
 function setView(v) { view = v; const svg = canvas.querySelector('svg'); if (svg) svg.setAttribute('viewBox', v.join(' ')); }
+function zoomBy(f) { const v = curView(); if (!v) return; const cx = v[0] + v[2] / 2, cy = v[1] + v[3] / 2; setView([cx - (v[2] * f) / 2, cy - (v[3] * f) / 2, v[2] * f, v[3] * f]); }
+function fitView() { view = null; if (settings.values.mode === 'geometric') renderGeometric(); else if (snap) apply(call('cmd state')); }
+
 canvas.addEventListener('wheel', (e) => {
-  const v = curView(); if (!v) return; e.preventDefault();
+  if (EMBED && !e.ctrlKey && !e.metaKey) return;
+  const v = curView(); if (!v) return;
+  e.preventDefault();
   const r = canvas.getBoundingClientRect(), s = Math.min(r.width / v[2], r.height / v[3]);
-  const ox = v[0] + (e.clientX - r.left - (r.width - v[2] * s) / 2) / s, oy = v[1] + (e.clientY - r.top - (r.height - v[3] * s) / 2) / s;
+  const ox = v[0] + (e.clientX - r.left - (r.width - v[2] * s) / 2) / s;
+  const oy = v[1] + (e.clientY - r.top - (r.height - v[3] * s) / 2) / s;
   const f = Math.exp(e.deltaY * 0.0015);
   setView([ox - (ox - v[0]) * f, oy - (oy - v[1]) * f, v[2] * f, v[3] * f]);
 }, { passive: false });
+
 let drag = null;
 canvas.addEventListener('pointerdown', (e) => {
   const v = curView(); if (!v) return;
-  const node = e.target.closest && e.target.closest('.node');
-  drag = { x: e.clientX, y: e.clientY, v, node: node ? node.dataset.id : null, moved: false };
-  canvas.setPointerCapture(e.pointerId); canvas.classList.add('dragging');
+  const node = e.target.closest?.('.node'), geoAg = e.target.closest?.('.geo-node');
+  drag = { x: e.clientX, y: e.clientY, v, node: node ? +node.dataset.id : null, agent: geoAg ? +geoAg.dataset.agent : null, moved: false };
+  canvas.setPointerCapture(e.pointerId);
+  canvas.classList.add('dragging');
 });
 canvas.addEventListener('pointermove', (e) => {
-  if (!drag) return;
+  const node = e.target.closest?.('.node');
+  if (!drag) {
+    if (node && graph) tip.show(`Vertex ${nameOf(+node.dataset.id)} · deg ${graph.degrees[+node.dataset.id]}`, e.clientX, e.clientY);
+    else tip.hide();
+    return;
+  }
   if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) drag.moved = true;
   if (!drag.moved) return;
+  tip.hide();
   const r = canvas.getBoundingClientRect(), s = Math.min(r.width / drag.v[2], r.height / drag.v[3]);
   setView([drag.v[0] - (e.clientX - drag.x) / s, drag.v[1] - (e.clientY - drag.y) / s, drag.v[2], drag.v[3]]);
 });
-canvas.addEventListener('pointerup', () => {
-  // a click (no drag) on a vertex places the treasure or the start; one already in that role keeps the run
-  // going (so double-clicking it to fit the view does not restart it)
-  if (drag && !drag.moved && drag.node !== null) {
-    const role = $('#place').value;
-    if (!snap || snap.state[role] !== +drag.node) tryIt(() => place({ [role]: drag.node }));
+canvas.addEventListener('pointerup', (e) => {
+  if (drag && !drag.moved) {
+    if (drag.agent !== null) {
+      selectedNode = drag.agent;
+      renderInspector();
+    } else if (drag.node !== null) {
+      const role = e.shiftKey ? 'inspect' : settings.values.click_role;
+      if (role === 'inspect') { selectedNode = drag.node; renderInspector(); renderOverlay(); }
+      else if (!snap || snap.state[role] !== drag.node) {
+        try { place({ [role]: drag.node }); selectedNode = drag.node; renderInspector(); } catch (err) { toast(err.message, true); }
+      } else { selectedNode = drag.node; renderInspector(); renderOverlay(); }
+    }
   }
-  drag = null; canvas.classList.remove('dragging');
+  drag = null;
+  canvas.classList.remove('dragging');
 });
-canvas.addEventListener('dblclick', () => { view = null; apply(call('cmd state')); });
+canvas.addEventListener('pointerleave', () => tip.hide());
+canvas.addEventListener('dblclick', fitView);
 
-// ------------------------------------------------------------ frame API
-// A host page talks to this page in an iframe with window.postMessage (docs/embed.js wraps it):
-//   host → frame  { type: 'ma:call', id, method, params }
-//   frame → host  { type: 'ma:result', id, ok, result | error }
-//                 { type: 'ma:event', system: 'treasure', event: 'ready' | 'update', data }
+$('#zoom_in').addEventListener('click', () => zoomBy(0.8));
+$('#zoom_out').addEventListener('click', () => zoomBy(1.25));
+$('#fit').addEventListener('click', fitView);
+$('#fullscreen').addEventListener('click', () => {
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  else document.documentElement.requestFullscreen?.().catch(() => {});
+});
+
+// ------------------------------------------------------------ export & links
+function closeMenus() {
+  $('#examples_menu').hidden = true; $('#export_menu').hidden = true;
+  $('#examples').setAttribute('aria-expanded', 'false'); $('#export_btn').setAttribute('aria-expanded', 'false');
+}
+document.addEventListener('click', (e) => { if (!e.target.closest?.('#examples, #examples_menu, #export_btn, #export_menu')) closeMenus(); });
+$('#export_btn').addEventListener('click', (e) => {
+  e.stopPropagation(); const open = $('#export_menu').hidden; closeMenus();
+  if (open) { $('#export_menu').hidden = false; $('#export_btn').setAttribute('aria-expanded', 'true'); }
+});
+
+function caseQuery(speedVal = $('#playback').value) {
+  const v = settings.values;
+  const parts = [];
+  if (v.mode === 'geometric') {
+    parts.push(['mode', 'geometric'], ['domain', v.geo_domain], ['treasure', v.geo_treasure], ['speeds', v.speeds], ['communication', v.communication]);
+    if (v.communication === 'sr') parts.push(['radius', String(v.radius)]);
+    if (v.geo_fault_kind !== 'none') parts.push(['faults', `${v.geo_fault_kind}:${v.geo_fault_agent}:${v.geo_fault_param}`]);
+  } else {
+    parts.push(['graph', v.graph]);
+    for (const [k, val] of Object.entries(readGraphParams(v))) parts.push([`graph.${k}`, String(val)]);
+    if (v.graph === 'custom') parts.push(['edges', v.edges]);
+    if (snap) parts.push(['start', String(snap.state.start)], ['treasure', String(snap.state.treasure)]);
+    parts.push(['sequence', v.sequence], ['seed', String(v.seed)]);
+    if (v.portseed) parts.push(['portseed', String(v.portseed)]);
+  }
+  if (+v.treasure_delay > 0) parts.push(['treasure_delay', String(v.treasure_delay)]);
+  if (v.treasure_move !== 'none') parts.push(['treasure_move', treasureMoveSpec(v)]);
+  if (speedVal && speedVal !== '10') parts.push(['speed', speedVal === 'Infinity' ? 'max' : speedVal]);
+  return parts.map(([k, val]) => `${encodeURIComponent(k)}=${encodeURIComponent(val).replace(/%2C/g, ',').replace(/%3A/g, ':')}`).join('&');
+}
+function caseLink() { const q = caseQuery(); return q ? `${KIT.pageAddress()}?${q}` : KIT.pageAddress(); }
+function syncUrl() { if (!EMBED && location.protocol !== 'file:') try { history.replaceState(null, '', `?${caseQuery()}`); } catch {} }
+
+const embedDialog = KIT.buildEmbedDialog({
+  query: (sp) => caseQuery(sp),
+  speeds: () => [...$('#playback').options].map((o) => [o.value, o.textContent]),
+  speed: () => $('#playback').value,
+}, toast, { frameTitle: 'Treasure Hunt' });
+KIT.renderIcons($('#embed_dialog'));
+
+$('#export_menu').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-export]'); if (!b) return;
+  closeMenus();
+  const what = b.dataset.export;
+  if (what === 'png') {
+    const svg = canvas.querySelector('svg'); if (!svg) return;
+    const clone = svg.cloneNode(true), css = getComputedStyle(document.documentElement), bg = css.getPropertyValue('--canvas').trim();
+    const tv = (n) => css.getPropertyValue(n).trim();
+    const styleEl = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+    styleEl.textContent = `svg{background:${bg}}.edge{stroke:${tv('--e-neutral')};stroke-width:2.5}.edge.walk{stroke:${tv('--s-idle')};stroke-width:3.5;stroke-opacity:.45}.edge.last{stroke:${tv('--e-active')};stroke-width:4}.port{fill:${tv('--text-2')};font:600 11px monospace;text-anchor:middle;dominant-baseline:central;paint-order:stroke;stroke:${bg};stroke-width:3.5px}.node circle{fill:${tv('--surface-solid')};stroke:${tv('--e-neutral')};stroke-width:2.5}.node.seen circle{fill:${tv('--accent-weak')}}.node.start circle{stroke:${tv('--n-home')};stroke-width:4}.node.treasure circle{stroke:${tv('--n-pebble')};stroke-width:4}.node.agent circle{fill:${tv('--s-idle')}}.node text{fill:${tv('--text')};font:600 12px sans-serif;text-anchor:middle;dominant-baseline:central}.node.agent text{fill:${tv('--switch-knob')}}.star{fill:${tv('--n-pebble')}}.tag{fill:${tv('--text')};font:italic 600 14px sans-serif;text-anchor:middle;dominant-baseline:central}`;
+    clone.prepend(styleEl); clone.setAttribute('width', '1200'); clone.setAttribute('height', '800');
+    const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml;charset=utf-8' }));
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas'); c.width = 1200; c.height = 800;
+      const ctx = c.getContext('2d'); ctx.fillStyle = bg; ctx.fillRect(0, 0, 1200, 800); ctx.drawImage(img, 0, 0, 1200, 800);
+      URL.revokeObjectURL(url);
+      const a = document.createElement('a'); a.download = `treasure-hunt.png`; a.href = c.toDataURL('image/png'); a.click();
+      toast('Saved PNG image');
+    };
+    img.src = url;
+  } else if (what === 'csv') {
+    const rows = [['step', 'phase', 'vertex', 'd', 'ratio', 'found']];
+    for (const h of runHistory) {
+      const s = h.state; rows.push([s.moves, s.N, s.cur, s.d, s.d ? (s.moves / s.d).toFixed(3) : '0', s.found]);
+    }
+    const a = document.createElement('a'); a.download = 'treasure-hunt.csv'; a.href = URL.createObjectURL(new Blob([rows.map((r) => r.join(',')).join('\n') + '\n'], { type: 'text/csv' })); a.click();
+    toast('Saved CSV metrics');
+  } else if (what === 'link') {
+    const ok = await KIT.copyText(caseLink());
+    toast(ok ? 'Link copied to clipboard' : 'Could not copy link', !ok);
+  } else if (what === 'embed') embedDialog.open();
+});
+
+// ------------------------------------------------------------ theme, layout, shortcuts
+const theme = KIT.createTheme({
+  key: 'th-theme',
+  button: $('#theme'),
+  onChange: () => { drawSparkline(); if (selectedNode !== null) renderInspector(); },
+});
+const urlTheme = URLP.get('theme');
+theme.apply(urlTheme === 'light' || urlTheme === 'dark' ? urlTheme : theme.current, !(urlTheme === 'light' || urlTheme === 'dark'));
+
+function measureLayout() {
+  KIT.measurePanels(['toolbar', 'hud', 'tools', 'settings', 'inspector', 'legend', 'timeline']);
+}
+window.addEventListener('resize', measureLayout);
+
+function cycleSpeed(dir) {
+  const sel = $('#playback');
+  sel.selectedIndex = Math.max(0, Math.min(sel.options.length - 1, sel.selectedIndex + dir));
+  sel.dispatchEvent(new Event('change'));
+  toast(`Speed: ${sel.options[sel.selectedIndex].textContent}`);
+}
+
+const shortcuts = KIT.createShortcuts({
+  overlay: $('#shortcuts'),
+  button: $('#help'),
+  guard: (e) => EMBED && e.key !== ' ',
+  rows: [
+    { label: 'Play / pause', keys: [{ key: ' ', run: togglePlay }] },
+    { label: 'Step 1 move / tick', keys: [{ key: 'ArrowRight', shift: false, run: () => { stopPlay(); step(1); } }] },
+    { label: 'Next phase / +5 ticks', keys: [{ key: 'ArrowRight', shift: true, run: () => { stopPlay(); phaseStep(); } }] },
+    { label: 'Step back', keys: [{ key: 'ArrowLeft', run: () => $('#step_back').click() }] },
+    { label: 'Reset run', keys: [{ key: 'r', run: reset }] },
+    { label: 'Slower / faster', keys: [{ key: '[', run: () => cycleSpeed(-1) }, { key: ']', run: () => cycleSpeed(1) }] },
+    { label: 'Toggle settings', keys: [{ key: 's', run: () => toggleSettings() }] },
+    { label: 'Fit view', keys: [{ key: 'f', run: fitView }] },
+    { label: 'Zoom in / out', keys: [{ key: '+', run: () => zoomBy(0.8) }, { key: '=', run: () => zoomBy(0.8), hidden: true }, { key: '-', run: () => zoomBy(1.25) }] },
+    { label: 'Clean view', keys: [{ key: 'h', run: () => { KIT.toggleClean(); measureLayout(); } }] },
+    { label: 'Theme (system / light / dark)', keys: [{ key: 't', run: theme.cycle }] },
+    { label: 'Shortcuts', keys: [{ key: '?', run: () => shortcuts.open(!shortcuts.isOpen) }] },
+    { label: 'Close inspector / menus', keys: [{ key: 'Escape', always: true, run: () => { closeMenus(); if (selectedNode !== null) { selectedNode = null; inspector.show(false); renderOverlay(); } } }] },
+    { label: 'Click vertex to place v* · Shift+click to inspect', show: 'Click' },
+  ],
+});
+
+// ------------------------------------------------------------ embed & host messages (mm:* + ma:*)
 function framePost(msg) { if (IN_FRAME) window.parent.postMessage(msg, FRAME_ORIGIN); }
 const lean = (r) => { const { svg, ...rest } = r; return rest; };
-function frameState() { return snap ? { system: 'treasure', playing: !!timer, ...lean(snap), graph } : null; }
+function frameState() {
+  if (settings.values.mode === 'geometric') return { system: 'treasure', sim: 'th', mode: 'geometric', playing: !!timer, geometric: geoSnap };
+  return snap ? { system: 'treasure', sim: 'th', mode: 'graph', playing: !!timer, ...lean(snap), graph } : null;
+}
 let queued = false;
-function frameUpdate() { if (!IN_FRAME || queued || !snap) return; queued = true; Promise.resolve().then(() => { queued = false; framePost({ type: 'ma:event', system: 'treasure', event: 'update', data: { playing: !!timer, state: snap.state, last: snap.last } }); }); }
+function frameUpdate(ev = 'update') {
+  if (!IN_FRAME || queued) return;
+  queued = true;
+  Promise.resolve().then(() => {
+    queued = false;
+    if (snap) framePost({ type: 'ma:event', system: 'treasure', event: 'update', data: { playing: !!timer, state: snap.state, last: snap.last } });
+    host.update(ev);
+  });
+}
+
+function applySpeedParam(raw) {
+  const s = String(raw).toLowerCase();
+  const sel = $('#playback');
+  if (s === 'max' || s === 'infinity') { sel.value = 'Infinity'; return; }
+  if ([...sel.options].some((o) => o.value === s)) { sel.value = s; return; }
+  const n = Number(s);
+  if (Number.isFinite(n)) {
+    const opts = [1, 5, 10, 20, 100];
+    sel.value = String(opts.reduce((a, b) => (Math.abs(b - n) < Math.abs(a - n) ? b : a), 10));
+  }
+}
+
 const METHODS = {
   catalog: () => CAT,
   state: () => frameState(),
-  build: (p) => lean(build(p)),
-  step: ({ count = 1 } = {}) => { stopPlay(); return lean(step(count)); },
-  phase: () => { stopPlay(); return lean(apply(call('cmd phase'))); },
-  run: ({ max } = {}) => { stopPlay(); return lean(apply(call(request('run', { max })))); },
-  reset: () => lean(reset()),
+  build: (p) => { settings.set('mode', 'graph', false); return lean(build(p)); },
+  geometric: (p = {}) => {
+    settings.set('mode', 'geometric', false);
+    if (p.domain) settings.set('geo_domain', p.domain, false);
+    if (p.treasure !== undefined) settings.set('geo_treasure', String(p.treasure), false);
+    if (p.speeds) settings.set('speeds', String(p.speeds), false);
+    if (p.communication) settings.set('communication', p.communication, false);
+    if (p.radius !== undefined) settings.set('radius', +p.radius, false);
+    if (p.treasure_delay !== undefined) settings.set('treasure_delay', +p.treasure_delay, false);
+    syncAlgoSelect(); setDirty(false);
+    return runGeometric(p.count ?? 0, { resetSeries: true });
+  },
+  step: ({ count = 1 } = {}) => { stopPlay(); const r = step(count); return settings.values.mode === 'geometric' ? r : lean(r); },
+  phase: () => { stopPlay(); const r = phaseStep(); return settings.values.mode === 'geometric' ? r : lean(r); },
+  run: ({ max } = {}) => {
+    stopPlay();
+    if (settings.values.mode === 'geometric') return runGeometric(max ?? 200, { resetSeries: false });
+    return lean(apply(call(request('run', { max }))));
+  },
+  reset: () => { const r = reset(); return settings.values.mode === 'geometric' ? r : lean(r); },
   place: ({ start, treasure } = {}) => lean(place({ start, treasure })),
-  sequence: ({ sequence, seed } = {}) => { stopPlay(); return lean(apply(call(request('sequence', { sequence, seed })))); },
-  ports: ({ portseed = 0 } = {}) => { stopPlay(); return lean(apply(call(request('ports', { portseed })))); },
-  play: ({ speed } = {}) => { if (speed !== undefined) $('#speed').value = String(Math.max(1, Math.min(10, +speed))); startPlay(); return frameState(); },
+  sequence: ({ sequence, seed } = {}) => { stopPlay(); return lean(apply(call(request('sequence', { sequence, seed })), { resetHistory: true })); },
+  ports: ({ portseed = 0 } = {}) => { stopPlay(); settings.set('portseed', +portseed, false); return lean(apply(call(request('ports', { portseed })), { resetHistory: true })); },
+  set: ({ key, value, settings: batch, speed } = {}) => {
+    if (key) settings.set(key, value, false);
+    if (batch) for (const [k, v] of Object.entries(batch)) settings.set(k, v, false);
+    if (speed !== undefined) applySpeedParam(speed);
+    setDirty(false);
+    return settings.values.mode === 'geometric' ? runGeometric(0, { resetSeries: true }) : lean(build(buildOptsFromSettings()));
+  },
+  play: ({ speed } = {}) => { if (speed !== undefined) applySpeedParam(speed); startPlay(); return frameState(); },
   pause: () => { stopPlay(); return frameState(); },
-  // the engine itself, in its line protocol (see treasure/README.md); the page shows whatever run the request leaves
   engine: ({ request: text } = {}) => {
     if (typeof text !== 'string' || !text.trim()) throw new Error("engine needs a request in the engine's line protocol, e.g. { request: 'cmd state' }");
     const r = call(text);
@@ -417,6 +1197,9 @@ const METHODS = {
     return r;
   },
 };
+
+const host = KIT.hostMessages({ sim: 'th', origin: URLP.get('origin'), state: frameState, methods: METHODS });
+
 window.addEventListener('message', (e) => {
   const m = e.data;
   if (!m || m.type !== 'ma:call' || e.source !== window.parent) return;
@@ -426,18 +1209,66 @@ window.addEventListener('message', (e) => {
   try { framePost({ type: 'ma:result', id: m.id, ok: true, result: fn(m.params || {}) }); } catch (err) { framePost({ type: 'ma:result', id: m.id, ok: false, error: err.message }); }
 });
 
-// ------------------------------------------------------------ start
-// URL parameters (all optional): graph, graph.<param>, edges, start, treasure, sequence, seed, portseed,
-// embed=1, panel=1, controls=0, autoplay=1, speed=1..10, theme=light|dark, origin
-const first = { graph: 'example', params: {}, sequence: 'example' };
-for (const [k, v] of URLP) {
-  if (k.startsWith('graph.')) first.params[k.slice(6)] = v;
-  else if (['graph', 'edges', 'start', 'treasure', 'sequence', 'seed', 'portseed'].includes(k)) first[k] = v;
+// ------------------------------------------------------------ start from URL
+const link = KIT.readLink(location.search, SCHEMA);
+if (EMBED) {
+  const effLink = { ...link, embed: true };
+  if (URLP.get('controls') === '0') effLink.controls = [];
+  KIT.setUpEmbed(effLink);
+  if (URLP.get('panel') === '1') document.body.classList.add('embed-panel');
+  if (URLP.get('controls') === '0') $('#toolbar').hidden = true;
 }
-try { build(first); } catch (err) { build({ graph: 'example' }); $('#graph-msg').innerHTML = `<div class="banner bad">URL: ${esc(err.message)}</div>`; }
-if (URLP.get('speed')) $('#speed').value = URLP.get('speed');
-if (URLP.get('autoplay') === '1') startPlay();
+
+if (URLP.get('mode') === 'geometric') {
+  settings.set('mode', 'geometric', false);
+  if (URLP.get('domain')) settings.set('geo_domain', URLP.get('domain'), false);
+  if (URLP.get('treasure')) settings.set('geo_treasure', URLP.get('treasure'), false);
+  if (URLP.get('speeds')) settings.set('speeds', URLP.get('speeds'), false);
+  if (URLP.get('communication')) settings.set('communication', URLP.get('communication'), false);
+  if (URLP.get('radius')) settings.set('radius', +URLP.get('radius'), false);
+  if (URLP.get('treasure_delay')) settings.set('treasure_delay', +URLP.get('treasure_delay'), false);
+  syncAlgoSelect();
+  runGeometric(0, { resetSeries: true });
+} else {
+  const first = { graph: 'example', params: {}, sequence: 'example' };
+  for (const [k, v] of URLP) {
+    if (k.startsWith('graph.')) first.params[k.slice(6)] = v;
+    else if (['graph', 'edges', 'start', 'treasure', 'sequence', 'seed', 'portseed', 'treasure_delay', 'treasure_move'].includes(k)) first[k] = v;
+  }
+  try { build(first); } catch (err) { toast(`URL: ${err.message}`, true); build({ graph: 'example' }); }
+}
+if (URLP.get('speed')) applySpeedParam(URLP.get('speed'));
+
+// Test handle (window.th / window.treasure)
+window.th = window.treasure = {
+  ready: readyPromise,
+  get state() { return simState; },
+  settings,
+  renderer: {
+    get frame() { return settings.values.mode === 'geometric' ? geoTicks : (snap?.state.moves ?? 0); },
+    get theme() { return KIT.readTokens({ bg: '--canvas', idle: '--s-idle', treasure: '--n-pebble', home: '--n-home' }); },
+    get selected() { return selectedNode; },
+    readTheme: () => { drawSparkline(); if (selectedNode !== null) renderInspector(); },
+  },
+  get stats() {
+    if (settings.values.mode === 'geometric') return geoSnap ? { ticks: geoSnap.ticks, found: geoSnap.found, agents: geoSnap.agents.length } : {};
+    return snap ? { moves: snap.state.moves, d: snap.state.d, N: snap.state.N, found: snap.state.found, n: snap.state.n } : {};
+  },
+  select(i) { selectedNode = i; renderInspector(); renderOverlay(); },
+  caseLink,
+  host,
+};
+
+measureLayout();
+readyResolve();
+
+const shouldAutoplay = EMBED ? (URLP.has('autoplay') ? URLP.get('autoplay') !== '0' : false) : (URLP.get('autoplay') === '1');
+if (shouldAutoplay) {
+  if (EMBED) KIT.whenFirstSeen(startPlay);
+  else startPlay();
+}
 framePost({ type: 'ma:event', system: 'treasure', event: 'ready', data: { methods: Object.keys(METHODS), state: frameState() } });
+host.ready();
 })();
 </script>
 </body>

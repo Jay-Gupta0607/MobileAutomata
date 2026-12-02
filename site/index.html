@@ -5,89 +5,120 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mobile Automata Simulators</title>
 <meta name="description" content="Simulators for mobile automata exploring graphs: the colour-exploration workbench, the DMA pebble simulator and a treasure hunt, in Rust compiled to WebAssembly, embeddable in any page.">
+<script data-theme-init>
+(() => {
+  try {
+    const q = new URLSearchParams(location.search).get("theme");
+    if (q === "light" || q === "dark") { document.documentElement.dataset.theme = q; return; }
+    const t = localStorage.getItem("ma-theme");
+    if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+  } catch {}
+})();
+</script>
 <style>
-:root{
-  --paper:#f6f5fa; --surface:#ffffff; --ink:#241f45; --soft:#6a6389; --rule:#d9d5e8; --pen:#4f3a9e; --pen-soft:#ebe6fb;
-  --code:#f0eef8;
-  --mono:ui-monospace,Menlo,Consolas,monospace; --body:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
-}
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --paper:#141126; --surface:#1c1833; --ink:#ece9f7; --soft:#a9a2c6; --rule:#372f5a; --pen:#b39dff; --pen-soft:#2a2350; --code:#221d3d;
-}}
-:root[data-theme="dark"]{--paper:#141126; --surface:#1c1833; --ink:#ece9f7; --soft:#a9a2c6; --rule:#372f5a; --pen:#b39dff; --pen-soft:#2a2350; --code:#221d3d}
+/*@kit:tokens.css*/
 *{box-sizing:border-box}
-body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.55}
+html,body{margin:0;min-height:100%}
+body{background:var(--canvas);color:var(--text);font:14px/1.55 var(--font);-webkit-font-smoothing:antialiased}
+.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:8px;height:52px;padding:0 16px;background:var(--surface);border-bottom:1px solid var(--border);backdrop-filter:blur(12px) saturate(1.2);-webkit-backdrop-filter:blur(12px) saturate(1.2)}
+.topbar .brand{display:inline-flex;align-items:center;gap:8px;font-weight:650;color:var(--text);text-decoration:none}
+.topbar .brand svg{color:var(--accent)}
+.topbar .crumb{color:var(--text-2);padding-left:10px;border-left:1px solid var(--border);font-size:13px}
+.topbar .spacer{flex:1}
 .wrap{max-width:1080px;margin:0 auto;padding:0 16px}
-header{padding:40px 0 18px}
-h1{font-size:30px;line-height:1.15;margin:0 0 8px;letter-spacing:-.01em;text-wrap:balance}
-.lede{color:var(--soft);max-width:62ch;margin:0}
-h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--soft);margin:40px 0 12px}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(max(300px,calc((100% - 16px) / 2)),1fr));gap:16px}  /* at most two cards per row */
-.card{background:var(--surface);border:1px solid var(--rule);border-radius:12px;padding:18px 18px 16px;display:flex;flex-direction:column}
-.card h3{margin:0 0 6px;font-size:18px}
-.card p{margin:0 0 10px;color:var(--ink)}
-.card ul{margin:0 0 14px;padding-left:18px;color:var(--soft);font-size:14px}
+header.hero{padding:32px 0 18px}
+h1{font-size:28px;line-height:1.18;margin:0 0 8px;letter-spacing:-.015em;font-weight:650;text-wrap:balance}
+.lede{color:var(--text-2);max-width:66ch;margin:0}
+h2{font-size:11.5px;letter-spacing:.07em;text-transform:uppercase;font-weight:600;color:var(--text-3);margin:34px 0 12px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.card{background:var(--surface-solid);border:1px solid var(--border);border-radius:var(--radius);padding:18px 18px 16px;box-shadow:var(--shadow);display:flex;flex-direction:column}
+.card-head{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.card-icon{width:32px;height:32px;border-radius:var(--radius-sm);display:inline-grid;place-items:center;background:var(--accent-weak);color:var(--accent);flex:none}
+.card h3{margin:0;font-size:16px;font-weight:650}
+.card p{margin:0 0 10px;color:var(--text-2);font-size:13.5px}
+.card ul{margin:0 0 14px;padding-left:18px;color:var(--text-2);font-size:13px}
+.card li+li{margin-top:3px}
 .card .actions{margin-top:auto;display:flex;gap:8px;flex-wrap:wrap}
-a.btn,button{font:inherit;font-size:14px;border:1px solid var(--rule);background:var(--surface);color:var(--ink);border-radius:8px;padding:7px 12px;text-decoration:none;cursor:pointer}
-a.btn.primary,button.primary{background:var(--pen);border-color:var(--pen);color:#fff}
-a.btn:hover,button:hover{background:var(--pen-soft)}
-a.btn.primary:hover,button.primary:hover{filter:brightness(1.1);background:var(--pen)}
-a.btn:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid var(--pen);outline-offset:2px}
-select{font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:6px 8px}
-.play{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px}
+.btn,button{font:inherit;font-size:13px;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;min-width:32px;padding:0 11px;border-radius:var(--radius-sm);border:1px solid var(--border-strong);background:var(--surface-solid);color:var(--text);text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.ghost,button.ghost{border-color:transparent;background:transparent}
+.btn:hover,button:hover{background:var(--surface-2)}
+.btn.primary,button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-text);font-weight:600}
+.btn.primary:hover,button.primary:hover{filter:brightness(1.08);background:var(--accent)}
+.btn:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+select{font:inherit;font-size:13px;height:32px;color:var(--text);background:var(--surface-solid);border:1px solid var(--border-strong);border-radius:var(--radius-sm);padding:0 8px}
+.play{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:14px}
 @media (max-width:860px){.play{grid-template-columns:1fr}}
-#frame{height:560px;background:var(--surface);border:1px solid var(--rule);border-radius:12px;overflow:hidden}
-.console{background:var(--surface);border:1px solid var(--rule);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;min-height:0}
+#frame{height:560px;background:var(--surface-solid);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
+.console{background:var(--surface-solid);border:1px solid var(--border);border-radius:var(--radius);padding:12px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:8px;min-height:0}
 .console .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-#log{flex:1;min-height:180px;max-height:380px;overflow:auto;margin:0;background:var(--code);border-radius:8px;padding:8px;font:12px/1.45 var(--mono);white-space:pre-wrap;word-break:break-word}
-pre.code{background:var(--code);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;overflow:auto;font:13px/1.5 var(--mono);margin:0}
-table{border-collapse:collapse;width:100%;font-size:14px;background:var(--surface);border:1px solid var(--rule);border-radius:10px;overflow:hidden}
-th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
-th{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--soft)}
-td code,p code,li code{font-family:var(--mono);font-size:13px;background:var(--code);padding:1px 4px;border-radius:4px}
-.tablewrap{overflow-x:auto}
-footer{color:var(--soft);font-size:13px;padding:40px 0 30px}
-footer a{color:var(--pen)}
+#log{flex:1;min-height:180px;max-height:380px;overflow:auto;margin:0;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px;font:11.5px/1.45 var(--mono);color:var(--text-2);white-space:pre-wrap;word-break:break-word}
+pre.code{background:var(--surface-solid);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;overflow:auto;font:12px/1.5 var(--mono);margin:0}
+table{border-collapse:collapse;width:100%;font-size:13px;background:var(--surface-solid);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--border);vertical-align:top}
+th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;font-weight:600;color:var(--text-3);background:var(--surface-2)}
+td code,p code,li code{font-family:var(--mono);font-size:12px;background:var(--surface-2);padding:1px 5px;border-radius:5px}
+.tablewrap{overflow-x:auto;border-radius:var(--radius)}
+footer{color:var(--text-3);font-size:12.5px;padding:36px 0 28px}
+footer a{color:var(--accent);text-decoration:none}
+footer a:hover{text-decoration:underline}
+@media (max-width:560px){.topbar .crumb{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
+<header class="topbar">
+  <a class="brand" href="./"><span data-icon="logo" data-size="20"></span><span>Mobile Automata</span></a>
+  <span class="crumb">Mobility Matters Simulators</span>
+  <span class="spacer"></span>
+  <a class="btn ghost" href="docs.html"><span data-icon="book" data-size="16"></span><span>How it works</span></a>
+  <button id="theme" class="btn ghost" type="button" title="Theme (T)" aria-label="Theme"><span data-icon="moon" data-size="16"></span></button>
+</header>
 <div class="wrap">
-<header>
+<header class="hero">
   <h1>Mobile automata exploring graphs</h1>
-  <p class="lede">Three simulators for agents that explore graphs. In two of them the agents keep no memory beyond what they write on the vertices; in the third, a treasure hunt, the agent follows exploration sequences. Every rule, step and search runs in Rust compiled to WebAssembly. The pages need no server and no libraries, and each one can be embedded in another page and controlled from it.</p>
+  <p class="lede">Three simulators for agents that explore graphs and geometric domains. In two of them the agents keep no memory beyond what they write on the vertices; in the third, a treasure hunt, the agent follows exploration sequences or geometric trajectories. Every rule, step and search runs in Rust compiled to WebAssembly, with no external dependencies.</p>
 </header>
 
 <h2>Systems</h2>
 <div class="cards">
   <article class="card">
-    <h3>Colour Exploration Workbench</h3>
-    <p>One deterministic agent with <i>k</i> colours, or two agents that see each other. Each reads its own colour and the colours of its neighbours, and an adversary chooses among neighbours of the same colour.</p>
+    <div class="card-head">
+      <span class="card-icon" data-icon="layers" data-size="18"></span>
+      <h3>Colour Exploration Workbench</h3>
+    </div>
+    <p>One deterministic agent with <i>k</i> colours, or two agents that see each other. Each reads its own colour and its neighbours, with directed edges, async timing, faults, and vertex whiteboards.</p>
     <ul>
       <li>Draw graphs, write rule tables or rule code, and play the adversary yourself</li>
-      <li>An exact game that searches every adversarial execution</li>
-      <li>The algorithms of the papers: A_TC3, A_C4, A_US5, A_Gen6, A_2x5, A_2x4, A_2x4n</li>
+      <li>Exact adversarial game search and random walks</li>
+      <li>Algorithms from the literature: A_TC3, A_C4, A_US5, A_Gen6, A_2x5, A_2x4, A_2x4n</li>
     </ul>
-    <div class="actions"><a class="btn primary" href="workbench/">Open the Workbench</a><button type="button" data-try="workbench">Try it embedded ↓</button></div>
+    <div class="actions"><a class="btn primary" href="workbench/"><span data-icon="play" data-size="14"></span>Open Workbench</a><button type="button" data-try="workbench">Try embedded</button></div>
   </article>
   <article class="card">
-    <h3>DMA Graph Exploration</h3>
-    <p>A deterministic memoryless automaton walks a port-labelled graph. At each vertex it reads <code>(p, d, b)</code>: entry port, degree, and whether the vertex is empty or holds a pebble. It answers with an exit port and an action: abstain, drop or pick.</p>
+    <div class="card-head">
+      <span class="card-icon" data-icon="compass" data-size="18"></span>
+      <h3>DMA Graph Exploration</h3>
+    </div>
+    <p>A deterministic memoryless automaton walks a port-labelled graph reading <code>(p, d, b)</code>: entry port, degree, and pebble status. Supports directed edges, temporal schedules, and multi-agent teams.</p>
     <ul>
-      <li>Paths, rings, random trees, the classes D and C_I, the ladder of Fig. 1, the triangle gadget of Fig. 4, or your own edge list</li>
-      <li>Basic and priority walks σ(δ,p,q), with or without pebbles, and every entry of Φ is editable</li>
-      <li>A finite or infinite pebble budget, and four termination conditions</li>
+      <li>Paths, rings, random trees, classes D and C_I, ladder, triangle gadget, or custom edge lists</li>
+      <li>Editable Φ transition table alongside basic and priority walks</li>
+      <li>Finite or infinite pebble budgets, temporal dynamics, and multi-agent coordination</li>
     </ul>
-    <div class="actions"><a class="btn primary" href="dma/">Open the DMA simulator</a><button type="button" data-try="dma">Try it embedded ↓</button></div>
+    <div class="actions"><a class="btn primary" href="dma/"><span data-icon="play" data-size="14"></span>Open DMA</a><button type="button" data-try="dma">Try embedded</button></div>
   </article>
   <article class="card">
-    <h3>Treasure Hunt</h3>
-    <p>One deterministic agent starts at a vertex <i>s</i> of a port-labelled graph it does not know and must reach a treasure at an unknown vertex <i>v*</i>. It follows exploration sequences of doubling size: in phase <i>N</i>, entering a vertex by port <i>p</i> with term <i>x</i>, it leaves by port <code>(p + x) mod d</code>.</p>
+    <div class="card-head">
+      <span class="card-icon" data-icon="target" data-size="18"></span>
+      <h3>Treasure Hunt</h3>
+    </div>
+    <p>Deterministic search for an unknown target via doubling exploration sequences on port-labelled graphs, plus delayed/moving treasure and geometric line/plane multi-agent search.</p>
     <ul>
-      <li>The simple example of the Mobility Matters atlas, paths, rings, grids, random trees and graphs, or your own edge list</li>
-      <li>The example's short sequences, or seeded random ones of length N² or N³, with shuffled ports if you like</li>
-      <li>Click a vertex to move the treasure, and compare the moves with the distance d, e(d) and n</li>
+      <li>Mobility Matters atlas example, paths, rings, grids, random trees and custom graphs</li>
+      <li>Live competitive-ratio <code>cost / D</code> sparkline, phase log, and port shuffling</li>
+      <li>Delayed or moving treasure, plus geometric line/plane search with faults and communication models</li>
     </ul>
-    <div class="actions"><a class="btn primary" href="treasure/">Open the Treasure Hunt simulator</a><button type="button" data-try="treasure">Try it embedded ↓</button></div>
+    <div class="actions"><a class="btn primary" href="treasure/"><span data-icon="play" data-size="14"></span>Open Treasure Hunt</a><button type="button" data-try="treasure">Try embedded</button></div>
   </article>
 </div>
 
@@ -95,7 +126,7 @@ footer a{color:var(--pen)}
 <div class="play">
   <div id="frame"></div>
   <div class="console">
-    <div class="row"><label for="sys" style="color:var(--soft);font-size:13px">system</label><select id="sys"><option value="dma">DMA</option><option value="workbench">Workbench</option><option value="treasure">Treasure Hunt</option></select></div>
+    <div class="row"><label for="sys" style="color:var(--text-2);font-size:12.5px">System</label><select id="sys"><option value="dma">DMA</option><option value="workbench">Workbench</option><option value="treasure">Treasure Hunt</option></select></div>
     <div class="row" id="buttons"></div>
     <pre id="log" aria-live="polite"></pre>
   </div>
@@ -103,54 +134,62 @@ footer a{color:var(--pen)}
 
 <h2>Embed one in your page</h2>
 <pre class="code" id="snippet"></pre>
-<p>Without the script, use the iframe on its own: <code>&lt;iframe src="…/dma/?embed=1&amp;graph=cycle&amp;graph.n=8"&gt;</code>. The URL parameters set the starting configuration. To drive the iframe from your page, post <code>{type:'ma:call', id, method, params}</code> messages to it. It answers with <code>{type:'ma:result', id, ok, result|error}</code>, and it posts <code>{type:'ma:event', event:'ready'|'update', data}</code> on its own.</p>
+<p style="color:var(--text-2)">Without the script, use an iframe on its own: <code>&lt;iframe src="…/dma/?embed=1&amp;graph=cycle&amp;graph.n=8"&gt;</code>. The host protocol supports both the Mobility Matters <code>mm:*</code> messages (<code>mm:call</code>, <code>mm:play</code>, <code>mm:pause</code>, <code>mm:step</code>, <code>mm:reset</code>, <code>mm:set</code>, <code>mm:state</code>) and the legacy <code>ma:*</code> messages (<code>ma:call</code>, <code>ma:result</code>, <code>ma:event</code>).</p>
 
 <h2>API reference</h2>
 <div class="tablewrap"><table>
-  <thead><tr><th>system</th><th>method</th><th>params</th><th>does</th></tr></thead>
+  <thead><tr><th>System</th><th>Method</th><th>Params</th><th>Action</th></tr></thead>
   <tbody>
-    <tr><td>all</td><td><code>state</code></td><td></td><td>the current configuration and run</td></tr>
-    <tr><td>all</td><td><code>engine</code></td><td><code>{request}</code></td><td>sends a raw request, in the line protocol of the Rust engine, and returns its JSON answer</td></tr>
-    <tr><td>all</td><td><code>step</code></td><td><code>{count}</code></td><td>steps (the workbench's automatic adversary chooses; <code>{choice}</code> lets you choose instead)</td></tr>
-    <tr><td>all</td><td><code>play</code> / <code>pause</code></td><td><code>{speed}</code> 1–10</td><td>starts and stops the animation</td></tr>
-    <tr><td>all</td><td><code>reset</code></td><td>DMA: <code>{budget, termination}</code></td><td>back to the start</td></tr>
-    <tr><td>DMA</td><td><code>catalog</code></td><td></td><td>graph families, strategies and terminations, with their parameters</td></tr>
-    <tr><td>DMA</td><td><code>build</code></td><td><code>{graph, params, edges, start, strategy, strategyParams, budget, termination, set}</code></td><td>a new graph and run</td></tr>
-    <tr><td>DMA</td><td><code>run</code></td><td><code>{max}</code></td><td>steps until the run halts</td></tr>
-    <tr><td>DMA</td><td><code>strategy</code></td><td><code>{strategy, params}</code></td><td>replaces Φ with a preset</td></tr>
-    <tr><td>DMA</td><td><code>setPhi</code></td><td><code>{set: ['start drop 0', '3 0 f abstain 2']}</code></td><td>changes entries of Φ</td></tr>
-    <tr><td>Workbench</td><td><code>loadGraph</code></td><td><code>{text: 'n start u-v,…', coords?}</code></td><td>loads a new graph</td></tr>
-    <tr><td>Workbench</td><td><code>preset</code> / <code>presets</code></td><td><code>{name}</code></td><td>loads a preset graph with its rule</td></tr>
-    <tr><td>Workbench</td><td><code>setRule</code></td><td><code>{rule, k, table, agents}</code></td><td>sets the rule (e.g. <code>agen6</code>), the colours, table rows (<code>row paint&gt;target;…</code>) and the number of agents</td></tr>
-    <tr><td>Workbench</td><td><code>analyse</code></td><td><code>{kind: 'exact'|'walks', cap, walks}</code></td><td>searches all executions and returns the verdict</td></tr>
-    <tr><td>Workbench</td><td><code>tab</code></td><td><code>{name}</code></td><td>shows the play, rules or analysis panel</td></tr>
-    <tr><td>Treasure</td><td><code>catalog</code></td><td></td><td>graph families and sequences, with their parameters</td></tr>
-    <tr><td>Treasure</td><td><code>build</code></td><td><code>{graph, params, edges, start, treasure, sequence, seed, portseed}</code></td><td>a new graph and run</td></tr>
-    <tr><td>Treasure</td><td><code>place</code></td><td><code>{start, treasure}</code></td><td>moves the start or the treasure; the run restarts</td></tr>
-    <tr><td>Treasure</td><td><code>sequence</code> / <code>ports</code></td><td><code>{sequence, seed}</code> / <code>{portseed}</code></td><td>other exploration sequences, or shuffled ports (0: the default ones); the run restarts</td></tr>
-    <tr><td>Treasure</td><td><code>phase</code> / <code>run</code></td><td>— / <code>{max}</code></td><td>moves to the end of the phase, or until the treasure</td></tr>
+    <tr><td>all</td><td><code>state</code></td><td></td><td>Current configuration and run snapshot</td></tr>
+    <tr><td>all</td><td><code>engine</code></td><td><code>{request}</code></td><td>Sends a raw line-protocol request to the Rust engine and returns JSON</td></tr>
+    <tr><td>all</td><td><code>step</code></td><td><code>{count}</code></td><td>Advances by <code>count</code> steps (Workbench also accepts <code>{choice}</code>)</td></tr>
+    <tr><td>all</td><td><code>play</code> / <code>pause</code></td><td><code>{speed}</code></td><td>Starts and stops playback</td></tr>
+    <tr><td>all</td><td><code>reset</code></td><td>DMA: <code>{budget, termination}</code></td><td>Restarts from the initial configuration</td></tr>
+    <tr><td>all</td><td><code>set</code></td><td><code>{key, value}</code> or <code>{settings}</code></td><td>Updates settings via the unified <code>mm:*</code> protocol</td></tr>
+    <tr><td>DMA</td><td><code>catalog</code> / <code>build</code> / <code>run</code> / <code>strategy</code> / <code>setPhi</code></td><td>graph, strategy, budget, dynamics, agents</td><td>Builds graphs, switches Φ strategies, or edits entries of Φ</td></tr>
+    <tr><td>Workbench</td><td><code>loadGraph</code> / <code>preset</code> / <code>presets</code> / <code>setRule</code> / <code>analyse</code> / <code>tab</code></td><td>graph, rule, k, agents, timing, faults, whiteboard</td><td>Loads graphs, changes rules/assumptions, or runs exact/walk analysis</td></tr>
+    <tr><td>Treasure</td><td><code>catalog</code> / <code>build</code> / <code>place</code> / <code>sequence</code> / <code>ports</code> / <code>phase</code> / <code>run</code> / <code>geometric</code></td><td>graph, start, treasure, delay, move, domain</td><td>Builds graphs, places targets, runs phases, or runs geometric search</td></tr>
   </tbody>
 </table></div>
-<p>Common URL parameters: <code>embed=1</code>, <code>autoplay=1</code>, <code>speed</code>, and <code>origin</code> (embed.js sets it to your page's origin, so that messages go only there). DMA: <code>graph</code>, <code>graph.&lt;param&gt;</code>, <code>edges</code>, <code>start</code>, <code>strategy</code>, <code>strategy.&lt;param&gt;</code>, <code>budget</code> (a number or <code>inf</code>), <code>termination</code>, <code>set</code> (repeatable), <code>panel=1</code>, <code>controls=0</code> and <code>theme</code>. Workbench: <code>preset</code>, <code>graph</code>, <code>k</code>, <code>rule</code>, <code>agents</code>, <code>table</code>, <code>tab</code>, <code>panel=0</code> and <code>tools=0</code>. Treasure: <code>graph</code>, <code>graph.&lt;param&gt;</code>, <code>edges</code>, <code>start</code>, <code>treasure</code>, <code>sequence</code>, <code>seed</code>, <code>portseed</code>, <code>panel=1</code>, <code>controls=0</code> and <code>theme</code>.</p>
 
-<footer>Source, build and tests: <a href="https://github.com/drdebmath/MobileAutomata">github.com/drdebmath/MobileAutomata</a>.</footer>
+<footer>Source, build, flowcharts and tests: <a href="docs.html">How it works</a> · <a href="https://github.com/drdebmath/MobileAutomata">github.com/drdebmath/MobileAutomata</a>.</footer>
 </div>
 
+<script data-kit>
+window.MMKit = window.MMKit || {};
+(() => {
+  const __KIT = window.MMKit;
+  /*@kit:icons.js*/
+  /*@kit:shell.js*/
+})();
+</script>
 <script src="embed.js"></script>
 <script>
 (function () {
   'use strict';
   const $ = (s) => document.querySelector(s);
+  const KIT = window.MMKit || {};
+  if (KIT.renderIcons) KIT.renderIcons();
+  const theme = KIT.createTheme ? KIT.createTheme({ key: 'ma-theme', button: $('#theme') }) : null;
+  if (theme) {
+    const qTheme = new URLSearchParams(location.search).get('theme');
+    theme.apply(qTheme === 'light' || qTheme === 'dark' ? qTheme : theme.current, !(qTheme === 'light' || qTheme === 'dark'));
+    window.addEventListener('keydown', (e) => {
+      if (e.target.closest?.('input,select,textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 't' || e.key === 'T') theme.cycle();
+    });
+  }
+
   const DEMOS = {
     dma: {
       params: { graph: 'cycle', 'graph.n': 8, strategy: 'basicPebble', budget: 'inf', termination: 'all-pebbled' },
       buttons: [
-        ['step ×1', (s) => s.call('step', { count: 1 })],
-        ['play', (s) => s.call('play', { speed: 6 })],
-        ['pause', (s) => s.call('pause')],
-        ['build: triangle gadget', (s) => s.call('build', { graph: 'triangle', params: { k: 4, tailLen: 2 }, strategy: 'priorityPebble', strategyParams: { delta: 3, p: 0, q: 1 }, budget: 'inf', termination: 'never' })],
-        ['run to end', (s) => s.call('run', { max: 5000 })],
-        ['reset', (s) => s.call('reset')],
+        ['Step ×1', (s) => s.call('step', { count: 1 })],
+        ['Play', (s) => s.call('play', { speed: 6 })],
+        ['Pause', (s) => s.call('pause')],
+        ['Triangle gadget', (s) => s.call('build', { graph: 'triangle', params: { k: 4, tailLen: 2 }, strategy: 'priorityPebble', strategyParams: { delta: 3, p: 0, q: 1 }, budget: 'inf', termination: 'never' })],
+        ['Run to end', (s) => s.call('run', { max: 5000 })],
+        ['Reset', (s) => s.call('reset')],
       ],
       snippet: `<script src="${new URL('embed.js', location.href).href}"><\/script>
 <div id="sim" style="height:520px"></div>
@@ -170,14 +209,14 @@ footer a{color:var(--pen)}
     treasure: {
       params: { graph: 'example' },
       buttons: [
-        ['step ×1', (s) => s.call('step', { count: 1 })],
-        ['play', (s) => s.call('play', { speed: 4 })],
-        ['pause', (s) => s.call('pause')],
-        ['to the end of the phase', (s) => s.call('phase')],
-        ['build: the example, treasure at d', (s) => s.call('build', { graph: 'example', treasure: 'd' })],
-        ['build: random graph, 16 vertices', (s) => s.call('build', { graph: 'random', params: { n: 16, seed: 3 }, sequence: 'n3' })],
-        ['run to the treasure', (s) => s.call('run')],
-        ['reset', (s) => s.call('reset')],
+        ['Step ×1', (s) => s.call('step', { count: 1 })],
+        ['Play', (s) => s.call('play', { speed: 4 })],
+        ['Pause', (s) => s.call('pause')],
+        ['Next phase', (s) => s.call('phase')],
+        ['Treasure at d', (s) => s.call('build', { graph: 'example', treasure: 'd' })],
+        ['Random (n=16)', (s) => s.call('build', { graph: 'random', params: { n: 16, seed: 3 }, sequence: 'n3' })],
+        ['Run to treasure', (s) => s.call('run')],
+        ['Reset', (s) => s.call('reset')],
       ],
       snippet: `<script src="${new URL('embed.js', location.href).href}"><\/script>
 <div id="th" style="height:520px"></div>
@@ -189,31 +228,31 @@ footer a{color:var(--pen)}
   th.ready.then(async () => {
     await th.call('place', { treasure: 'd' });
     const r = await th.call('run');
-    console.log(r.state.moves, r.state.foundPhase);   // moves, and the phase N that found it
+    console.log(r.state.moves, r.state.foundPhase);
   });
 <\/script>`,
     },
     workbench: {
-      params: { preset: 'agen6triangle', panel: '0' },
+      params: { preset: 'agen6triangle', controls: 'play,step,reset,speed' },
       buttons: [
-        ['step (auto)', (s) => s.call('step', { count: 1 })],
-        ['play', (s) => s.call('play', { speed: 5 })],
-        ['pause', (s) => s.call('pause')],
-        ['preset: A_C4 fig 2a', (s) => s.call('preset', { name: 'ac4fig2a' })],
-        ['exact game', (s) => s.call('analyse', { kind: 'exact' }).then((r) => ({ status: r.status, reason: r.reason, positions: r.positions }))],
-        ['reset', (s) => s.call('reset')],
+        ['Step (auto)', (s) => s.call('step', { count: 1 })],
+        ['Play', (s) => s.call('play', { speed: 5 })],
+        ['Pause', (s) => s.call('pause')],
+        ['A_C4 fig 2a', (s) => s.call('preset', { name: 'ac4fig2a' })],
+        ['Exact game', (s) => s.call('analyse', { kind: 'exact' }).then((r) => ({ status: r.status, reason: r.reason, positions: r.positions }))],
+        ['Reset', (s) => s.call('reset')],
       ],
       snippet: `<script src="${new URL('embed.js', location.href).href}"><\/script>
 <div id="wb" style="height:560px"></div>
 <script>
   const wb = MobileAutomata.embed('#wb', {
     system: 'workbench',
-    params: { preset: 'agen6triangle', panel: '0' },
+    params: { preset: 'agen6triangle' },
   });
   wb.ready.then(async () => {
     await wb.call('setRule', { rule: 'agen6', k: 6 });
     const verdict = await wb.call('analyse', { kind: 'exact' });
-    console.log(verdict.status);            // "explores" or "fails"
+    console.log(verdict.status);
   });
 <\/script>`,
     },
@@ -227,7 +266,7 @@ footer a{color:var(--pen)}
     $('#sys').value = system;
     const d = DEMOS[system];
     sim = MobileAutomata.embed('#frame', { system, params: d.params });
-    sim.ready.then((r) => log(`ready · methods: ${r.methods.join(', ')}`));
+    sim.ready.then((r) => log(`ready · methods: ${(r.methods || []).join(', ')}`));
     let n = 0; sim.on('update', () => { if (++n % 10 === 1) log(`update #${n}`); });
     $('#buttons').innerHTML = '';
     for (const [label, fn] of d.buttons) {

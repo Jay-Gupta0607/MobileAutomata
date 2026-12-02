@@ -5,89 +5,325 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mobile Automata Simulators</title>
 <meta name="description" content="Simulators for mobile automata exploring graphs: the colour-exploration workbench, the DMA pebble simulator and a treasure hunt, in Rust compiled to WebAssembly, embeddable in any page.">
+<script data-theme-init>
+(() => {
+  try {
+    const q = new URLSearchParams(location.search).get("theme");
+    if (q === "light" || q === "dark") { document.documentElement.dataset.theme = q; return; }
+    const t = localStorage.getItem("ma-theme");
+    if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+  } catch {}
+})();
+</script>
 <style>
-:root{
-  --paper:#f6f5fa; --surface:#ffffff; --ink:#241f45; --soft:#6a6389; --rule:#d9d5e8; --pen:#4f3a9e; --pen-soft:#ebe6fb;
-  --code:#f0eef8;
-  --mono:ui-monospace,Menlo,Consolas,monospace; --body:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+/* Mobility Matters shared visual kit: design tokens.
+ * No external fonts or frameworks. Three theme blocks: light (:root), system dark
+ * (@media prefers-color-scheme: dark, unless the page forces light) and forced dark
+ * ([data-theme="dark"]); the two dark blocks must stay identical (scripts/tokens-check.mjs).
+ *
+ * Surface tokens style the chrome (kit/chrome.css). Semantic tokens are what a picture means:
+ *   --s-*  activity state     --f-*  fault            --e-*  graph edge      --n-*  node
+ *   --m-*  marks and overlays --x-*  matter (lattice) --light-n  lights, node colours, channels
+ *   --c-*  canvas drawing aids
+ * Renderers read them with getComputedStyle (kit/shell.js `readTokens`) and never hold a colour of
+ * their own. One accent (blue) for every simulator; only the logo glyph differs. */
+
+:root {
+  color-scheme: light;
+
+  /* Surfaces and chrome */
+  --canvas: #f5f6f8;
+  --bounds: rgba(20, 24, 33, 0.16);
+  --surface: rgba(255, 255, 255, 0.9);
+  --surface-solid: #ffffff;
+  --surface-2: #f1f2f5;
+  --border: rgba(20, 24, 33, 0.1);
+  --border-strong: rgba(20, 24, 33, 0.18);
+  --text: #171a21;
+  --text-2: #555c69;
+  --text-3: #8a909b;
+  --accent: #2f5bea;
+  --accent-text: #ffffff;
+  --accent-weak: rgba(47, 91, 234, 0.1);
+  --danger: #c62828;
+  --warn-weak: rgba(217, 119, 6, 0.12);
+  --warn-text: #92400e;
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 6px 20px rgba(16, 24, 40, 0.08);
+  /* Shades laid over a surface: an inset edge, a raised control, a sheet's shadow, the veil behind a dialog,
+     and a light wash on a coloured tile. The same in both themes. */
+  --shade-soft: rgba(0, 0, 0, .15);
+  --shade: rgba(0, 0, 0, .18);
+  --shade-strong: rgba(0, 0, 0, .25);
+  --scrim: rgba(10, 12, 16, 0.28);
+  --gloss: rgba(255, 255, 255, 0.2);
+  --switch-knob: #ffffff;
+  --radius: 12px;
+  --radius-sm: 8px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Semantic state fills */
+  --s-idle: #007aff;
+  --s-moving: #34c759;
+  --s-held: #ff9500;
+  --s-done: #a0a0a0;
+
+  /* Semantic fault fills */
+  --f-crash: #555555;
+  --f-byzantine: #e0115f;
+  --f-omission: #00bcd4;
+  --f-delay: #9c27b0;
+
+  /* Semantic graph edge tokens */
+  --e-neutral: #a3a9b4;
+  --e-safe: #1f9d55;
+  --e-danger: var(--danger);
+  --e-suspect: #d97706;
+  --e-active: var(--accent);
+
+  /* Semantic node tokens */
+  --n-hole: #0b0d12;
+  --n-home: #0f9e82;
+  --n-pebble: #f4b63e;
+
+  /* Semantic overlays and markers */
+  --m-multiplicity: #ff7828;
+  --m-measure: #c026d3;
+  --m-view: rgba(90, 100, 170, 0.38);
+  --m-view-disc: rgba(100, 110, 200, 0.22);
+  --m-view-decide: rgba(110, 120, 190, 0.55);
+  --m-view-limit: rgba(235, 120, 40, 0.8);
+  --m-allowed: rgba(40, 160, 110, 0.8);
+  --m-allowed-fill: rgba(40, 160, 110, 0.06);
+  --m-circle: rgba(255, 150, 0, 0.55);
+  --m-circle-dim: rgba(255, 150, 0, 0.16);
+  --m-circle-strong: rgba(255, 150, 0, 0.95);
+  --m-pattern-line: #b8860b;
+  --m-pattern-reached: #ffd400;
+  --m-pattern-omitted: #ec4899;
+  --m-adversary: #e11d48;
+  --m-task-red: #ef4444;
+  --m-task-blue: #2563eb;
+  --m-halo: #10b981;
+  --m-compass-ring: rgba(148, 163, 184, 0.35);
+  --m-compass-tick: rgba(148, 163, 184, 0.8);
+  --m-compass-wedge: rgba(239, 68, 68, 0.13);
+  --m-compass-needle: rgba(239, 68, 68, 0.95);
+  --m-compass-needle-dim: rgba(220, 60, 60, 0.85);
+  --m-viewport: rgba(255, 150, 0, 0.95);
+  --m-viewport-fill: rgba(255, 150, 0, 0.14);
+  --m-ghost: rgba(120, 130, 150, 0.55);
+
+  /* Canvas drawing: the 1 px outline on every disc, and the grid as an RGB triple
+   * (a renderer writes rgba(<triple>, alpha) for its line weights) */
+  --c-outline: rgba(0, 0, 0, 0.7);
+  --c-grid: 70, 80, 120;
+
+  /* Programmable matter / 3D lattice tokens (SILBOT) */
+  --x-structure: #e2e8f0;
+  --x-wall: #94a3b8;
+  --x-rim: #b4a4c4;
+  --x-cut: #8a7a9e;
+  --x-cavity: #8b5cf6;
+  --x-solid: #64748b;
+
+  /* Luminous-robot lights, node colours, particle channels */
+  --light-1: #3b82f6;
+  --light-2: #ef4444;
+  --light-3: #22c55e;
+  --light-4: #eab308;
+  --light-5: #a855f7;
+  --light-6: #06b6d4;
+  --light-7: #f97316;
+  --light-8: #ec4899;
 }
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --paper:#141126; --surface:#1c1833; --ink:#ece9f7; --soft:#a9a2c6; --rule:#372f5a; --pen:#b39dff; --pen-soft:#2a2350; --code:#221d3d;
-}}
-:root[data-theme="dark"]{--paper:#141126; --surface:#1c1833; --ink:#ece9f7; --soft:#a9a2c6; --rule:#372f5a; --pen:#b39dff; --pen-soft:#2a2350; --code:#221d3d}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+
+    /* Surfaces and chrome */
+    --canvas: #0e1014;
+    --bounds: rgba(230, 234, 242, 0.14);
+    --surface: rgba(25, 28, 35, 0.88);
+    --surface-solid: #191c23;
+    --surface-2: #22262e;
+    --border: rgba(230, 234, 242, 0.09);
+    --border-strong: rgba(230, 234, 242, 0.18);
+    --text: #e9ebef;
+    --text-2: #a6acb8;
+    --text-3: #6f7683;
+    --accent: #7090ff;
+    --accent-text: #0e1014;
+    --accent-weak: rgba(112, 144, 255, 0.16);
+    --danger: #ff6b6b;
+    --warn-weak: rgba(251, 191, 36, 0.14);
+    --warn-text: #fbbf24;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.35);
+
+    /* Semantic overrides where light fills fall below 3:1 on dark canvas */
+    --f-crash: #8b919c;
+    --f-byzantine: #ff4d8d;
+    --f-delay: #c264d6;
+    --e-neutral: #5c6370;
+    --e-safe: #4ade80;
+    --e-suspect: #fbbf24;
+    --n-home: #39d3b4;
+    --m-pattern-line: #eab308;
+    --m-adversary: #ff4d8d;
+    --m-task-blue: #60a5fa;
+    --c-outline: rgba(0, 0, 0, 0.55);
+    --c-grid: 170, 180, 210;
+    --x-structure: #2a303b;
+    --x-wall: #5b6577;
+    --x-cavity: #a78bfa;
+    --x-solid: #94a3b8;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Surfaces and chrome */
+  --canvas: #0e1014;
+  --bounds: rgba(230, 234, 242, 0.14);
+  --surface: rgba(25, 28, 35, 0.88);
+  --surface-solid: #191c23;
+  --surface-2: #22262e;
+  --border: rgba(230, 234, 242, 0.09);
+  --border-strong: rgba(230, 234, 242, 0.18);
+  --text: #e9ebef;
+  --text-2: #a6acb8;
+  --text-3: #6f7683;
+  --accent: #7090ff;
+  --accent-text: #0e1014;
+  --accent-weak: rgba(112, 144, 255, 0.16);
+  --danger: #ff6b6b;
+  --warn-weak: rgba(251, 191, 36, 0.14);
+  --warn-text: #fbbf24;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.35);
+
+  /* Semantic overrides where light fills fall below 3:1 on dark canvas */
+  --f-crash: #8b919c;
+  --f-byzantine: #ff4d8d;
+  --f-delay: #c264d6;
+  --e-neutral: #5c6370;
+  --e-safe: #4ade80;
+  --e-suspect: #fbbf24;
+  --n-home: #39d3b4;
+  --m-pattern-line: #eab308;
+  --m-adversary: #ff4d8d;
+  --m-task-blue: #60a5fa;
+  --c-outline: rgba(0, 0, 0, 0.55);
+  --c-grid: 170, 180, 210;
+  --x-structure: #2a303b;
+  --x-wall: #5b6577;
+  --x-cavity: #a78bfa;
+  --x-solid: #94a3b8;
+}
+
 *{box-sizing:border-box}
-body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.55}
+html,body{margin:0;min-height:100%}
+body{background:var(--canvas);color:var(--text);font:14px/1.55 var(--font);-webkit-font-smoothing:antialiased}
+.topbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:8px;height:52px;padding:0 16px;background:var(--surface);border-bottom:1px solid var(--border);backdrop-filter:blur(12px) saturate(1.2);-webkit-backdrop-filter:blur(12px) saturate(1.2)}
+.topbar .brand{display:inline-flex;align-items:center;gap:8px;font-weight:650;color:var(--text);text-decoration:none}
+.topbar .brand svg{color:var(--accent)}
+.topbar .crumb{color:var(--text-2);padding-left:10px;border-left:1px solid var(--border);font-size:13px}
+.topbar .spacer{flex:1}
 .wrap{max-width:1080px;margin:0 auto;padding:0 16px}
-header{padding:40px 0 18px}
-h1{font-size:30px;line-height:1.15;margin:0 0 8px;letter-spacing:-.01em;text-wrap:balance}
-.lede{color:var(--soft);max-width:62ch;margin:0}
-h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--soft);margin:40px 0 12px}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(max(300px,calc((100% - 16px) / 2)),1fr));gap:16px}  /* at most two cards per row */
-.card{background:var(--surface);border:1px solid var(--rule);border-radius:12px;padding:18px 18px 16px;display:flex;flex-direction:column}
-.card h3{margin:0 0 6px;font-size:18px}
-.card p{margin:0 0 10px;color:var(--ink)}
-.card ul{margin:0 0 14px;padding-left:18px;color:var(--soft);font-size:14px}
+header.hero{padding:32px 0 18px}
+h1{font-size:28px;line-height:1.18;margin:0 0 8px;letter-spacing:-.015em;font-weight:650;text-wrap:balance}
+.lede{color:var(--text-2);max-width:66ch;margin:0}
+h2{font-size:11.5px;letter-spacing:.07em;text-transform:uppercase;font-weight:600;color:var(--text-3);margin:34px 0 12px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.card{background:var(--surface-solid);border:1px solid var(--border);border-radius:var(--radius);padding:18px 18px 16px;box-shadow:var(--shadow);display:flex;flex-direction:column}
+.card-head{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.card-icon{width:32px;height:32px;border-radius:var(--radius-sm);display:inline-grid;place-items:center;background:var(--accent-weak);color:var(--accent);flex:none}
+.card h3{margin:0;font-size:16px;font-weight:650}
+.card p{margin:0 0 10px;color:var(--text-2);font-size:13.5px}
+.card ul{margin:0 0 14px;padding-left:18px;color:var(--text-2);font-size:13px}
+.card li+li{margin-top:3px}
 .card .actions{margin-top:auto;display:flex;gap:8px;flex-wrap:wrap}
-a.btn,button{font:inherit;font-size:14px;border:1px solid var(--rule);background:var(--surface);color:var(--ink);border-radius:8px;padding:7px 12px;text-decoration:none;cursor:pointer}
-a.btn.primary,button.primary{background:var(--pen);border-color:var(--pen);color:#fff}
-a.btn:hover,button:hover{background:var(--pen-soft)}
-a.btn.primary:hover,button.primary:hover{filter:brightness(1.1);background:var(--pen)}
-a.btn:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid var(--pen);outline-offset:2px}
-select{font:inherit;font-size:14px;color:var(--ink);background:var(--surface);border:1px solid var(--rule);border-radius:8px;padding:6px 8px}
-.play{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px}
+.btn,button{font:inherit;font-size:13px;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;min-width:32px;padding:0 11px;border-radius:var(--radius-sm);border:1px solid var(--border-strong);background:var(--surface-solid);color:var(--text);text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn.ghost,button.ghost{border-color:transparent;background:transparent}
+.btn:hover,button:hover{background:var(--surface-2)}
+.btn.primary,button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-text);font-weight:600}
+.btn.primary:hover,button.primary:hover{filter:brightness(1.08);background:var(--accent)}
+.btn:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+select{font:inherit;font-size:13px;height:32px;color:var(--text);background:var(--surface-solid);border:1px solid var(--border-strong);border-radius:var(--radius-sm);padding:0 8px}
+.play{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:14px}
 @media (max-width:860px){.play{grid-template-columns:1fr}}
-#frame{height:560px;background:var(--surface);border:1px solid var(--rule);border-radius:12px;overflow:hidden}
-.console{background:var(--surface);border:1px solid var(--rule);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;min-height:0}
+#frame{height:560px;background:var(--surface-solid);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
+.console{background:var(--surface-solid);border:1px solid var(--border);border-radius:var(--radius);padding:12px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:8px;min-height:0}
 .console .row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-#log{flex:1;min-height:180px;max-height:380px;overflow:auto;margin:0;background:var(--code);border-radius:8px;padding:8px;font:12px/1.45 var(--mono);white-space:pre-wrap;word-break:break-word}
-pre.code{background:var(--code);border:1px solid var(--rule);border-radius:10px;padding:12px 14px;overflow:auto;font:13px/1.5 var(--mono);margin:0}
-table{border-collapse:collapse;width:100%;font-size:14px;background:var(--surface);border:1px solid var(--rule);border-radius:10px;overflow:hidden}
-th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
-th{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--soft)}
-td code,p code,li code{font-family:var(--mono);font-size:13px;background:var(--code);padding:1px 4px;border-radius:4px}
-.tablewrap{overflow-x:auto}
-footer{color:var(--soft);font-size:13px;padding:40px 0 30px}
-footer a{color:var(--pen)}
+#log{flex:1;min-height:180px;max-height:380px;overflow:auto;margin:0;background:var(--surface-2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px;font:11.5px/1.45 var(--mono);color:var(--text-2);white-space:pre-wrap;word-break:break-word}
+pre.code{background:var(--surface-solid);border:1px solid var(--border);border-radius:var(--radius);padding:12px 14px;overflow:auto;font:12px/1.5 var(--mono);margin:0}
+table{border-collapse:collapse;width:100%;font-size:13px;background:var(--surface-solid);border:1px solid var(--border);border-radius:var(--radius);overflow:hidden}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--border);vertical-align:top}
+th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;font-weight:600;color:var(--text-3);background:var(--surface-2)}
+td code,p code,li code{font-family:var(--mono);font-size:12px;background:var(--surface-2);padding:1px 5px;border-radius:5px}
+.tablewrap{overflow-x:auto;border-radius:var(--radius)}
+footer{color:var(--text-3);font-size:12.5px;padding:36px 0 28px}
+footer a{color:var(--accent);text-decoration:none}
+footer a:hover{text-decoration:underline}
+@media (max-width:560px){.topbar .crumb{display:none}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
+<header class="topbar">
+  <a class="brand" href="./"><span data-icon="logo" data-size="20"></span><span>Mobile Automata</span></a>
+  <span class="crumb">Mobility Matters Simulators</span>
+  <span class="spacer"></span>
+  <a class="btn ghost" href="docs.html"><span data-icon="book" data-size="16"></span><span>How it works</span></a>
+  <button id="theme" class="btn ghost" type="button" title="Theme (T)" aria-label="Theme"><span data-icon="moon" data-size="16"></span></button>
+</header>
 <div class="wrap">
-<header>
+<header class="hero">
   <h1>Mobile automata exploring graphs</h1>
-  <p class="lede">Three simulators for agents that explore graphs. In two of them the agents keep no memory beyond what they write on the vertices; in the third, a treasure hunt, the agent follows exploration sequences. Every rule, step and search runs in Rust compiled to WebAssembly. The pages need no server and no libraries, and each one can be embedded in another page and controlled from it.</p>
+  <p class="lede">Three simulators for agents that explore graphs and geometric domains. In two of them the agents keep no memory beyond what they write on the vertices; in the third, a treasure hunt, the agent follows exploration sequences or geometric trajectories. Every rule, step and search runs in Rust compiled to WebAssembly, with no external dependencies.</p>
 </header>
 
 <h2>Systems</h2>
 <div class="cards">
   <article class="card">
-    <h3>Colour Exploration Workbench</h3>
-    <p>One deterministic agent with <i>k</i> colours, or two agents that see each other. Each reads its own colour and the colours of its neighbours, and an adversary chooses among neighbours of the same colour.</p>
+    <div class="card-head">
+      <span class="card-icon" data-icon="layers" data-size="18"></span>
+      <h3>Colour Exploration Workbench</h3>
+    </div>
+    <p>One deterministic agent with <i>k</i> colours, or two agents that see each other. Each reads its own colour and its neighbours, with directed edges, async timing, faults, and vertex whiteboards.</p>
     <ul>
       <li>Draw graphs, write rule tables or rule code, and play the adversary yourself</li>
-      <li>An exact game that searches every adversarial execution</li>
-      <li>The algorithms of the papers: A_TC3, A_C4, A_US5, A_Gen6, A_2x5, A_2x4, A_2x4n</li>
+      <li>Exact adversarial game search and random walks</li>
+      <li>Algorithms from the literature: A_TC3, A_C4, A_US5, A_Gen6, A_2x5, A_2x4, A_2x4n</li>
     </ul>
-    <div class="actions"><a class="btn primary" href="workbench/">Open the Workbench</a><button type="button" data-try="workbench">Try it embedded ↓</button></div>
+    <div class="actions"><a class="btn primary" href="workbench/"><span data-icon="play" data-size="14"></span>Open Workbench</a><button type="button" data-try="workbench">Try embedded</button></div>
   </article>
   <article class="card">
-    <h3>DMA Graph Exploration</h3>
-    <p>A deterministic memoryless automaton walks a port-labelled graph. At each vertex it reads <code>(p, d, b)</code>: entry port, degree, and whether the vertex is empty or holds a pebble. It answers with an exit port and an action: abstain, drop or pick.</p>
+    <div class="card-head">
+      <span class="card-icon" data-icon="compass" data-size="18"></span>
+      <h3>DMA Graph Exploration</h3>
+    </div>
+    <p>A deterministic memoryless automaton walks a port-labelled graph reading <code>(p, d, b)</code>: entry port, degree, and pebble status. Supports directed edges, temporal schedules, and multi-agent teams.</p>
     <ul>
-      <li>Paths, rings, random trees, the classes D and C_I, the ladder of Fig. 1, the triangle gadget of Fig. 4, or your own edge list</li>
-      <li>Basic and priority walks σ(δ,p,q), with or without pebbles, and every entry of Φ is editable</li>
-      <li>A finite or infinite pebble budget, and four termination conditions</li>
+      <li>Paths, rings, random trees, classes D and C_I, ladder, triangle gadget, or custom edge lists</li>
+      <li>Editable Φ transition table alongside basic and priority walks</li>
+      <li>Finite or infinite pebble budgets, temporal dynamics, and multi-agent coordination</li>
     </ul>
-    <div class="actions"><a class="btn primary" href="dma/">Open the DMA simulator</a><button type="button" data-try="dma">Try it embedded ↓</button></div>
+    <div class="actions"><a class="btn primary" href="dma/"><span data-icon="play" data-size="14"></span>Open DMA</a><button type="button" data-try="dma">Try embedded</button></div>
   </article>
   <article class="card">
-    <h3>Treasure Hunt</h3>
-    <p>One deterministic agent starts at a vertex <i>s</i> of a port-labelled graph it does not know and must reach a treasure at an unknown vertex <i>v*</i>. It follows exploration sequences of doubling size: in phase <i>N</i>, entering a vertex by port <i>p</i> with term <i>x</i>, it leaves by port <code>(p + x) mod d</code>.</p>
+    <div class="card-head">
+      <span class="card-icon" data-icon="target" data-size="18"></span>
+      <h3>Treasure Hunt</h3>
+    </div>
+    <p>Deterministic search for an unknown target via doubling exploration sequences on port-labelled graphs, plus delayed/moving treasure and geometric line/plane multi-agent search.</p>
     <ul>
-      <li>The simple example of the Mobility Matters atlas, paths, rings, grids, random trees and graphs, or your own edge list</li>
-      <li>The example's short sequences, or seeded random ones of length N² or N³, with shuffled ports if you like</li>
-      <li>Click a vertex to move the treasure, and compare the moves with the distance d, e(d) and n</li>
+      <li>Mobility Matters atlas example, paths, rings, grids, random trees and custom graphs</li>
+      <li>Live competitive-ratio <code>cost / D</code> sparkline, phase log, and port shuffling</li>
+      <li>Delayed or moving treasure, plus geometric line/plane search with faults and communication models</li>
     </ul>
-    <div class="actions"><a class="btn primary" href="treasure/">Open the Treasure Hunt simulator</a><button type="button" data-try="treasure">Try it embedded ↓</button></div>
+    <div class="actions"><a class="btn primary" href="treasure/"><span data-icon="play" data-size="14"></span>Open Treasure Hunt</a><button type="button" data-try="treasure">Try embedded</button></div>
   </article>
 </div>
 
@@ -95,7 +331,7 @@ footer a{color:var(--pen)}
 <div class="play">
   <div id="frame"></div>
   <div class="console">
-    <div class="row"><label for="sys" style="color:var(--soft);font-size:13px">system</label><select id="sys"><option value="dma">DMA</option><option value="workbench">Workbench</option><option value="treasure">Treasure Hunt</option></select></div>
+    <div class="row"><label for="sys" style="color:var(--text-2);font-size:12.5px">System</label><select id="sys"><option value="dma">DMA</option><option value="workbench">Workbench</option><option value="treasure">Treasure Hunt</option></select></div>
     <div class="row" id="buttons"></div>
     <pre id="log" aria-live="polite"></pre>
   </div>
@@ -103,54 +339,382 @@ footer a{color:var(--pen)}
 
 <h2>Embed one in your page</h2>
 <pre class="code" id="snippet"></pre>
-<p>Without the script, use the iframe on its own: <code>&lt;iframe src="…/dma/?embed=1&amp;graph=cycle&amp;graph.n=8"&gt;</code>. The URL parameters set the starting configuration. To drive the iframe from your page, post <code>{type:'ma:call', id, method, params}</code> messages to it. It answers with <code>{type:'ma:result', id, ok, result|error}</code>, and it posts <code>{type:'ma:event', event:'ready'|'update', data}</code> on its own.</p>
+<p style="color:var(--text-2)">Without the script, use an iframe on its own: <code>&lt;iframe src="…/dma/?embed=1&amp;graph=cycle&amp;graph.n=8"&gt;</code>. The host protocol supports both the Mobility Matters <code>mm:*</code> messages (<code>mm:call</code>, <code>mm:play</code>, <code>mm:pause</code>, <code>mm:step</code>, <code>mm:reset</code>, <code>mm:set</code>, <code>mm:state</code>) and the legacy <code>ma:*</code> messages (<code>ma:call</code>, <code>ma:result</code>, <code>ma:event</code>).</p>
 
 <h2>API reference</h2>
 <div class="tablewrap"><table>
-  <thead><tr><th>system</th><th>method</th><th>params</th><th>does</th></tr></thead>
+  <thead><tr><th>System</th><th>Method</th><th>Params</th><th>Action</th></tr></thead>
   <tbody>
-    <tr><td>all</td><td><code>state</code></td><td></td><td>the current configuration and run</td></tr>
-    <tr><td>all</td><td><code>engine</code></td><td><code>{request}</code></td><td>sends a raw request, in the line protocol of the Rust engine, and returns its JSON answer</td></tr>
-    <tr><td>all</td><td><code>step</code></td><td><code>{count}</code></td><td>steps (the workbench's automatic adversary chooses; <code>{choice}</code> lets you choose instead)</td></tr>
-    <tr><td>all</td><td><code>play</code> / <code>pause</code></td><td><code>{speed}</code> 1–10</td><td>starts and stops the animation</td></tr>
-    <tr><td>all</td><td><code>reset</code></td><td>DMA: <code>{budget, termination}</code></td><td>back to the start</td></tr>
-    <tr><td>DMA</td><td><code>catalog</code></td><td></td><td>graph families, strategies and terminations, with their parameters</td></tr>
-    <tr><td>DMA</td><td><code>build</code></td><td><code>{graph, params, edges, start, strategy, strategyParams, budget, termination, set}</code></td><td>a new graph and run</td></tr>
-    <tr><td>DMA</td><td><code>run</code></td><td><code>{max}</code></td><td>steps until the run halts</td></tr>
-    <tr><td>DMA</td><td><code>strategy</code></td><td><code>{strategy, params}</code></td><td>replaces Φ with a preset</td></tr>
-    <tr><td>DMA</td><td><code>setPhi</code></td><td><code>{set: ['start drop 0', '3 0 f abstain 2']}</code></td><td>changes entries of Φ</td></tr>
-    <tr><td>Workbench</td><td><code>loadGraph</code></td><td><code>{text: 'n start u-v,…', coords?}</code></td><td>loads a new graph</td></tr>
-    <tr><td>Workbench</td><td><code>preset</code> / <code>presets</code></td><td><code>{name}</code></td><td>loads a preset graph with its rule</td></tr>
-    <tr><td>Workbench</td><td><code>setRule</code></td><td><code>{rule, k, table, agents}</code></td><td>sets the rule (e.g. <code>agen6</code>), the colours, table rows (<code>row paint&gt;target;…</code>) and the number of agents</td></tr>
-    <tr><td>Workbench</td><td><code>analyse</code></td><td><code>{kind: 'exact'|'walks', cap, walks}</code></td><td>searches all executions and returns the verdict</td></tr>
-    <tr><td>Workbench</td><td><code>tab</code></td><td><code>{name}</code></td><td>shows the play, rules or analysis panel</td></tr>
-    <tr><td>Treasure</td><td><code>catalog</code></td><td></td><td>graph families and sequences, with their parameters</td></tr>
-    <tr><td>Treasure</td><td><code>build</code></td><td><code>{graph, params, edges, start, treasure, sequence, seed, portseed}</code></td><td>a new graph and run</td></tr>
-    <tr><td>Treasure</td><td><code>place</code></td><td><code>{start, treasure}</code></td><td>moves the start or the treasure; the run restarts</td></tr>
-    <tr><td>Treasure</td><td><code>sequence</code> / <code>ports</code></td><td><code>{sequence, seed}</code> / <code>{portseed}</code></td><td>other exploration sequences, or shuffled ports (0: the default ones); the run restarts</td></tr>
-    <tr><td>Treasure</td><td><code>phase</code> / <code>run</code></td><td>— / <code>{max}</code></td><td>moves to the end of the phase, or until the treasure</td></tr>
+    <tr><td>all</td><td><code>state</code></td><td></td><td>Current configuration and run snapshot</td></tr>
+    <tr><td>all</td><td><code>engine</code></td><td><code>{request}</code></td><td>Sends a raw line-protocol request to the Rust engine and returns JSON</td></tr>
+    <tr><td>all</td><td><code>step</code></td><td><code>{count}</code></td><td>Advances by <code>count</code> steps (Workbench also accepts <code>{choice}</code>)</td></tr>
+    <tr><td>all</td><td><code>play</code> / <code>pause</code></td><td><code>{speed}</code></td><td>Starts and stops playback</td></tr>
+    <tr><td>all</td><td><code>reset</code></td><td>DMA: <code>{budget, termination}</code></td><td>Restarts from the initial configuration</td></tr>
+    <tr><td>all</td><td><code>set</code></td><td><code>{key, value}</code> or <code>{settings}</code></td><td>Updates settings via the unified <code>mm:*</code> protocol</td></tr>
+    <tr><td>DMA</td><td><code>catalog</code> / <code>build</code> / <code>run</code> / <code>strategy</code> / <code>setPhi</code></td><td>graph, strategy, budget, dynamics, agents</td><td>Builds graphs, switches Φ strategies, or edits entries of Φ</td></tr>
+    <tr><td>Workbench</td><td><code>loadGraph</code> / <code>preset</code> / <code>presets</code> / <code>setRule</code> / <code>analyse</code> / <code>tab</code></td><td>graph, rule, k, agents, timing, faults, whiteboard</td><td>Loads graphs, changes rules/assumptions, or runs exact/walk analysis</td></tr>
+    <tr><td>Treasure</td><td><code>catalog</code> / <code>build</code> / <code>place</code> / <code>sequence</code> / <code>ports</code> / <code>phase</code> / <code>run</code> / <code>geometric</code></td><td>graph, start, treasure, delay, move, domain</td><td>Builds graphs, places targets, runs phases, or runs geometric search</td></tr>
   </tbody>
 </table></div>
-<p>Common URL parameters: <code>embed=1</code>, <code>autoplay=1</code>, <code>speed</code>, and <code>origin</code> (embed.js sets it to your page's origin, so that messages go only there). DMA: <code>graph</code>, <code>graph.&lt;param&gt;</code>, <code>edges</code>, <code>start</code>, <code>strategy</code>, <code>strategy.&lt;param&gt;</code>, <code>budget</code> (a number or <code>inf</code>), <code>termination</code>, <code>set</code> (repeatable), <code>panel=1</code>, <code>controls=0</code> and <code>theme</code>. Workbench: <code>preset</code>, <code>graph</code>, <code>k</code>, <code>rule</code>, <code>agents</code>, <code>table</code>, <code>tab</code>, <code>panel=0</code> and <code>tools=0</code>. Treasure: <code>graph</code>, <code>graph.&lt;param&gt;</code>, <code>edges</code>, <code>start</code>, <code>treasure</code>, <code>sequence</code>, <code>seed</code>, <code>portseed</code>, <code>panel=1</code>, <code>controls=0</code> and <code>theme</code>.</p>
 
-<footer>Source, build and tests: <a href="https://github.com/drdebmath/MobileAutomata">github.com/drdebmath/MobileAutomata</a>.</footer>
+<footer>Source, build, flowcharts and tests: <a href="docs.html">How it works</a> · <a href="https://github.com/drdebmath/MobileAutomata">github.com/drdebmath/MobileAutomata</a>.</footer>
 </div>
 
+<script data-kit>
+window.MMKit = window.MMKit || {};
+(() => {
+  const __KIT = window.MMKit;
+  (() => {
+/* Mobility Matters shared visual kit: inline SVG icons (24×24 strokes), so no icon font has to be
+ * downloaded and no emoji or Unicode glyph stands in for an icon.
+ * `<span data-icon="play" data-size="16"></span>` is filled in by `renderIcons()`; `icon("play", 16)`
+ * returns the markup. A simulator adds its own glyphs (its logo, say) with `registerIcons()`. */
+
+const PATHS = {
+  logo: '<circle cx="6" cy="7" r="2.2"/><circle cx="17" cy="6" r="2.2"/><circle cx="12" cy="17" r="2.2"/><path d="M8 8.2 10.8 15M15.6 7.8 13 15.2M8.2 6.8h6.6" opacity=".55"/>',
+  play: '<path d="M7 5.5v13l11-6.5z" fill="currentColor" stroke="none"/>',
+  pause: '<path d="M8 5.5v13M16 5.5v13" stroke-width="3"/>',
+  stepEvent: '<path d="M6 6v12l8.5-6z" fill="currentColor" stroke="none"/><path d="M18 6v12" stroke-width="2.5"/>',
+  stepTime: '<circle cx="11" cy="13" r="7"/><path d="M11 9.5V13l2.5 1.5M17.5 3.5v5M15 6h5"/>',
+  reset: '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4.5h4.5"/>',
+  sliders: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>',
+  rotl: '<path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4v4.5H9"/>',
+  rotr: '<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4v4.5H15"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  minus: '<path d="M5 12h14"/>',
+  fit: '<rect x="4" y="4" width="16" height="16" rx="3" stroke-dasharray="3 2.5"/><circle cx="12" cy="12" r="2.4"/>',
+  fullscreen: '<path d="M4 9V4h5M4 4l6 6M20 9V4h-5M20 4l-6 6M4 15v5h5M4 20l6-6M20 15v5h-5M20 20l-6-6"/>',
+  exitFullscreen: '<path d="M9 4v5H4M9 9 3 3M15 4v5h5M15 9l6-6M9 20v-5H4M9 15l-6 6M15 20v-5h5M15 15l6 6"/>',
+  light: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/>',
+  download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  image: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4.5 4 3.5 3-2.5 4 3.5"/>',
+  table: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 10h17M3.5 14.5h17M9.5 5v14"/>',
+  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.5v.4"/><path d="M12 16.8h.01" stroke-width="2.6"/>',
+  book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/>',
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1.2" fill="currentColor"/><circle cx="15" cy="15" r="1.2" fill="currentColor"/><circle cx="15" cy="9" r="1.2" fill="currentColor"/><circle cx="9" cy="15" r="1.2" fill="currentColor"/>',
+  chevron: '<path d="m9 6 6 6-6 6"/>',
+  target: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>',
+  links: '<circle cx="5.5" cy="7" r="2.2"/><circle cx="18.5" cy="8" r="2.2"/><circle cx="12" cy="18" r="2.2"/><path d="m7.7 7.2 8.6.6M6.6 9 10.9 16M17.4 10 13.1 16"/>',
+  list: '<path d="M8.5 6.5H20M8.5 12H20M8.5 17.5H20"/><circle cx="4.5" cy="6.5" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="17.5" r="1" fill="currentColor"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  follow: '<circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/>',
+  grid: '<rect x="4" y="4" width="16" height="16" rx="1.5"/><path d="M4 9.3h16M4 14.7h16M9.3 4v16M14.7 4v16"/>',
+  ruler: '<path d="M3.5 16.5 16.5 3.5l4 4-13 13z"/><path d="m7.2 12.8 2 2M10 10l2 2M12.8 7.2l2 2"/>',
+  trail: '<circle cx="18" cy="6" r="2.4"/><path d="M15.8 7.2C11 9.5 13.5 14 9 15.5S4 17 4 20" stroke-dasharray="2.5 2.5"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+  warn: '<path d="M12 3 2 20h20L12 3z"/><path d="M12 10v5M12 17.5v.5"/>',
+  pencil: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+  hand: '<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10V4.5a1.5 1.5 0 0 1 3 0V11M14 10.5V6a1.5 1.5 0 0 1 3 0v7.5a6.5 6.5 0 0 1-11.6 4L3.6 14a1.5 1.5 0 0 1 2.3-1.9L8 14"/>',
+  chain: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  code: '<path d="m8.5 7-5 5 5 5M15.5 7l5 5-5 5"/>',
+  eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+  stepBack: '<path d="M18 6v12l-8.5-6z" fill="currentColor" stroke="none"/><path d="M6 6v12" stroke-width="2.5"/>',
+  layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+  compass: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
+  keyboard: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
+};
+
+/** The names of the registered icons (read-only view, for checks and pickers). */
+const ICONS = new Proxy(PATHS, { set: () => false, deleteProperty: () => false });
+
+/** Adds or replaces icons: `{ name: "<path …/>" }`, drawn in a 24×24 box with `currentColor` strokes. */
+function registerIcons(extra) { Object.assign(PATHS, extra); }
+
+function icon(name, size = 18) {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[name] ?? ""}</svg>`;
+}
+
+function renderIcons(root = document) {
+  for (const el of root.querySelectorAll("[data-icon]")) {
+    el.innerHTML = icon(el.dataset.icon, Number(el.dataset.size ?? 18));
+  }
+}
+
+Object.assign(__KIT, { registerIcons, icon, renderIcons, ICONS });
+})();
+  (() => {
+/* Mobility Matters shared visual kit: the page shell.
+ *
+ * What every simulator page does the same way, whatever it simulates:
+ *   readTokens      the design tokens (kit/tokens.css) as a renderer needs them
+ *   createTheme     system → light → dark, kept under `<sim>-theme`
+ *   createToast     the one-line message at the bottom
+ *   createTip       the label that follows the pointer
+ *   createShortcuts the keyboard handler and the `?` overlay, both made from one table
+ *   createInspector the selection card, with its six row groups in the same order everywhere
+ *   measurePanels   publishes --top-h, --hud-bottom and --tools-top, and returns the panels' boxes
+ *   toggleClean     the clean view (H): only `.panel.keep` stays
+ *
+ * Nothing here knows a simulator: no settings, no canvas, no run state. Each page owns those and
+ * hands this file its elements and callbacks. */
+const { icon } = __KIT;
+/** Token values by name: `readTokens({ bg: "--canvas", idle: "--s-idle" })` → `{ bg: <the canvas colour>, idle: <the idle colour> }`.
+ *  Read again after a theme change (createTheme's `onChange`); a `var()` inside a token arrives resolved. */
+function readTokens(names, root = document.documentElement) {
+  const css = getComputedStyle(root);
+  return Object.fromEntries(Object.entries(names).map(([key, name]) => [key, css.getPropertyValue(name).trim()]));
+}
+
+/* ------------------------------------------------------------------ theme */
+const THEMES = ["system", "light", "dark"];
+
+/** The theme cycle. `key` is the localStorage key (`lcm-theme`); `button` gets the sun or moon and a click
+ *  handler; `onChange({ theme, dark, saved })` runs after every change, so a renderer can re-read its tokens.
+ *  The page applies the stored theme before first paint with an inline script that sets `html[data-theme]`. */
+function createTheme({ key, button = null, onChange = null }) {
+  const root = document.documentElement;
+  const media = matchMedia("(prefers-color-scheme: dark)");
+  const stored = () => {
+    try { const t = localStorage.getItem(key); return THEMES.includes(t) ? t : "system"; } catch { return "system"; }
+  };
+  /** Shows theme `t`; `save: false` is for a theme asked for by a link, which must not replace the reader's own. */
+  function apply(t, save = true) {
+    if (!THEMES.includes(t)) t = "system";
+    if (t === "system") delete root.dataset.theme;
+    else root.dataset.theme = t;
+    const dark = t === "dark" || (t === "system" && media.matches);
+    root.dataset.resolvedTheme = dark ? "dark" : "light";
+    if (save) try { localStorage.setItem(key, t); } catch {}
+    if (button) {
+      button.innerHTML = icon(dark ? "sun" : "moon");
+      button.title = `Theme: ${t} (T)`;
+    }
+    onChange?.({ theme: t, dark, saved: save });
+  }
+  const cycle = () => apply(THEMES[(THEMES.indexOf(stored()) + 1) % THEMES.length]);
+  button?.addEventListener("click", cycle);
+  media.addEventListener("change", () => { if (stored() === "system") apply("system"); });
+  return {
+    apply, cycle,
+    /** The reader's stored choice: "system", "light" or "dark". */
+    get current() { return stored(); },
+    get dark() { return root.dataset.resolvedTheme === "dark"; },
+  };
+}
+
+/* ------------------------------------------------------- toast and tooltip */
+/** `toast(message, error = false)`: shows the message in `el` (`#toast`) for 2.5 s, an error for 8 s. */
+function createToast(el) {
+  let timer = 0;
+  return function toast(message, error = false) {
+    el.textContent = message;
+    el.className = error ? "error" : "";
+    el.hidden = false;
+    clearTimeout(timer);
+    timer = setTimeout(() => { el.hidden = true; }, error ? 8000 : 2500);
+  };
+}
+
+/** The hover label (`#tip`): `show(html, clientX, clientY)` puts it beside the pointer, `hide()` removes it. */
+function createTip(el) {
+  return {
+    el,
+    show(html, clientX, clientY) {
+      if (el.innerHTML !== html) el.innerHTML = html;
+      el.style.left = `${clientX + 14}px`;
+      el.style.top = `${clientY + 14}px`;
+      el.hidden = false;
+    },
+    hide() { el.hidden = true; },
+  };
+}
+
+/* -------------------------------------------------------------- shortcuts */
+const KEY_NAMES = { " ": "Space", ArrowRight: "→", ArrowLeft: "←", ArrowUp: "↑", ArrowDown: "↓", Escape: "Esc", "-": "−" };
+const keyOf = (e) => (e.key.length === 1 ? e.key.toLowerCase() : e.key);
+const nameOf = (b) => b.show ?? `${b.shift ? "Shift + " : ""}${KEY_NAMES[b.key] ?? (b.key.length === 1 ? b.key.toUpperCase() : b.key)}`;
+const escapeHtml = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+
+/**
+ * The keyboard, from one table. Each row is one line of the `?` overlay and the keys that do it:
+ *
+ *   { label: "Play / pause", keys: [{ key: " ", run: play }] }
+ *   { label: "Zoom in / out", keys: [{ key: "+", run: zoomIn }, { key: "=", run: zoomIn, hidden: true }, { key: "-", run: zoomOut }] }
+ *   { label: "Fit the view", keys: [{ key: "f", shift: false, run: fit }] }       // Shift + F is another row
+ *   { label: "Pan · click to inspect", show: "Drag" }                              // a line with no key
+ *
+ * `key` is `KeyboardEvent.key`, letters in lower case. `shift: true` needs Shift, `false` refuses it, absent
+ * takes either. `show` replaces the name drawn on the key cap; `hidden` keeps a key out of the overlay;
+ * `always` runs it even while the reader types in a field or `guard` says no (Esc). The overlay is written
+ * from the same rows the handler reads, so the two cannot disagree.
+ *
+ * `overlay` is the `.overlay` element (`#shortcuts`), filled here; `button` opens it; `guard(e)` returns true
+ * when the page wants the key for itself (an open dialog, an editor) or has already handled it.
+ */
+function createShortcuts({ overlay, rows, button = null, guard = null, title = "Keyboard shortcuts" }) {
+  const bindings = rows.flatMap((row) => row.keys ?? []);
+  const titleId = `${overlay.id || "shortcuts"}_title`;
+  overlay.innerHTML = `<div class="panel dialog" role="dialog" aria-modal="true" aria-labelledby="${titleId}">`
+    + `<button class="btn small close" data-action="close" aria-label="Close">${icon("close", 15)}</button>`
+    + `<h2 id="${titleId}">${escapeHtml(title)}</h2><div class="keys">`
+    + rows.filter((row) => !row.hidden).map((row) => {
+      const caps = row.show ? [row.show] : (row.keys ?? []).filter((b) => !b.hidden).map(nameOf);
+      return `<span class="combo">${caps.map((c) => `<kbd>${escapeHtml(c)}</kbd>`).join(" / ")}</span><span>${row.label}</span>`;
+    }).join("")
+    + `</div></div>`;
+
+  function open(on = true) {
+    overlay.hidden = !on;
+    if (on) overlay.querySelector("button").focus();
+  }
+  button?.addEventListener("click", () => open(true));
+  overlay.addEventListener("click", (e) => { if (e.target === overlay || e.target.closest("[data-action=close]")) open(false); });
+
+  const find = (e, always) => {
+    const k = keyOf(e);
+    return bindings.find((b) => b.key === k && Boolean(b.always) === always && (b.shift === undefined || b.shift === e.shiftKey));
+  };
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !overlay.hidden) { open(false); return; }
+    const first = find(e, true);
+    if (first) { first.run(e); return; }
+    if (guard?.(e)) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || e.target.closest?.("input, select, textarea")) return;
+    // Space or Enter on a focused button already clicks it; don't act twice.
+    if ((e.key === " " || e.key === "Enter") && e.target.closest?.("button, a, summary")) return;
+    const hit = find(e, false);
+    if (hit) { e.preventDefault(); hit.run(e); }
+  });
+  return { open, get isOpen() { return !overlay.hidden; }, rows };
+}
+
+/* -------------------------------------------------------------- inspector */
+/** The row groups of the inspector, in the order every simulator shows them (the plan's section 1.6 C):
+ *  who it is, where it is, what it perceives, what it remembers, what it does next, and why. */
+const INSPECTOR_GROUPS = [
+  ["identity", "Identity"],
+  ["position", "Position"],
+  ["view", "Local view"],
+  ["memory", "Memory, light and state"],
+  ["next", "Next move"],
+  ["why", "Why"],
+];
+
+/**
+ * Builds the selection card into `card` (`#inspector`) and returns its parts. The card always has the six
+ * groups, in order; a simulator fills them and never adds or reorders one:
+ *
+ *   const insp = createInspector($("inspector"), { noun: "robot", onClose, onCenter });
+ *   insp.title("Robot 4", chipHtml);                       // identity: the header, with the state chip
+ *   insp.rows("identity", [["Algorithm", "Gathering"]]);   // rows of a group: [label, value] (value is HTML)
+ *   insp.rows("position", [["Position", "12.00, −3.50"]]);
+ *   insp.rows("view", [["Sees", "7 of 9 others"]]);
+ *   draw(insp.inset);                                      // the local view, drawn in the entity's own frame
+ *   insp.caption("Its own frame: its north is up");
+ *   insp.why("It moves to the centre of the smallest circle around the robots it sees.", "If it looked now");
+ *
+ * An empty row list shows one "—" row, and `why(null, …, reason)` says in muted text why there is none, so
+ * the card keeps its shape. `onCenter` is the Center button (in the Position group), `onClose` the close button.
+ */
+function createInspector(card, { noun = "robot", onClose = null, onCenter = null } = {}) {
+  const group = ([key, label]) => {
+    if (key === "identity") {
+      return `<div class="insp-group" data-group="identity"><h3><span data-field="title"></span><span data-field="status"></span><span class="spacer"></span>`
+        + `<button class="btn small" data-action="close" title="Close (Esc)" aria-label="Close">${icon("close", 15)}</button></h3><dl></dl></div>`;
+    }
+    const head = `<h4 class="insp-group-head"><span>${label}</span>${key === "position"
+      ? `<span class="spacer"></span><button class="btn small" data-action="center" title="Center view on this ${noun}" aria-label="Center view">${icon("target", 15)}</button>` : ""}</h4>`;
+    const body = key === "why" ? `<p class="why" data-field="why"></p>`
+      : key === "view" ? `<dl></dl><figure class="insp-inset-wrap"><canvas class="insp-inset" aria-label="What it perceives, in its own frame"></canvas><figcaption class="insp-inset-caption"></figcaption></figure>`
+      : `<dl></dl>`;
+    return `<div class="insp-group" data-group="${key}">${head}${body}</div>`;
+  };
+  card.innerHTML = INSPECTOR_GROUPS.map(group).join("");
+  const part = (key) => card.querySelector(`[data-group="${key}"]`);
+  card.querySelector("[data-action=close]").addEventListener("click", () => onClose?.());
+  card.querySelector("[data-action=center]").addEventListener("click", () => onCenter?.());
+  const whyEl = card.querySelector("[data-field=why]");
+  return {
+    card,
+    /** The canvas of the local view (CSS size from kit/chrome.css; the simulator sets its pixel size and draws). */
+    inset: card.querySelector(".insp-inset"),
+    get open() { return !card.hidden; },
+    show(on = true) { card.hidden = !on; },
+    /** The header: the entity's name and its state chip (HTML: a `.chip` with the colour dot). */
+    title(text, chipHtml = "") {
+      card.querySelector("[data-field=title]").textContent = text;
+      card.querySelector("[data-field=status]").innerHTML = chipHtml;
+    },
+    /** The rows of one group: `[[label, value], …]`. */
+    rows(key, rows) {
+      const list = rows.length ? rows : [["", "—"]];
+      part(key).querySelector("dl").innerHTML = list.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
+    },
+    /** One line under the local view: whose frame it is drawn in. */
+    caption(text) { part("view").querySelector(".insp-inset-caption").textContent = text; },
+    /** The explanation, in the core's words (`html`), under a small heading; or `none`, why there is none. */
+    why(html, head = "", none = "No explanation for this one.") {
+      whyEl.classList.toggle("none", !html);
+      whyEl.innerHTML = html ? `${head ? `<span class="why-head">${escapeHtml(head)}</span>` : ""}${html}` : escapeHtml(none);
+    },
+  };
+}
+
+/* ----------------------------------------------------------------- layout */
+/** The boxes of the panels now on screen (`null` for a hidden one), by element id. Also publishes the three
+ *  lengths kit/chrome.css stacks panels with: --top-h (the toolbar's bottom edge), --hud-bottom and
+ *  --tools-top. Call it when the window, the toolbar or the HUD changes size; hand the result to the
+ *  renderer's `setInsets`, so the fitted picture never sits under a panel. */
+function measurePanels(ids, { toolbar = "toolbar", hud = "hud", tools = "tools" } = {}) {
+  const box = (id) => {
+    const el = document.getElementById(id);
+    return el && !el.hidden && getComputedStyle(el).display !== "none" ? el.getBoundingClientRect() : null;
+  };
+  // In this order: the HUD sits under the toolbar on narrow screens, and other panels under the HUD,
+  // so each length is published before the panels that are placed with it are measured.
+  const root = document.documentElement.style;
+  const boxes = {};
+  boxes[toolbar] = box(toolbar);
+  root.setProperty("--top-h", `${Math.round(boxes[toolbar]?.bottom ?? 0)}px`);
+  boxes[hud] = box(hud);
+  root.setProperty("--hud-bottom", `${Math.round(boxes[hud]?.bottom ?? 0)}px`);
+  boxes[tools] = box(tools);
+  root.setProperty("--tools-top", `${Math.round(boxes[tools]?.top ?? innerHeight)}px`);
+  for (const id of ids) boxes[id] ??= box(id);
+  return boxes;
+}
+
+/** The clean view: hides every panel but `.panel.keep` (the toolbar). Returns whether it is now on. */
+function toggleClean(on = !document.body.classList.contains("clean")) {
+  document.body.classList.toggle("clean", on);
+  return on;
+}
+
+Object.assign(__KIT, { readTokens, createTheme, createToast, createTip, createShortcuts, createInspector, measurePanels, toggleClean, THEMES, INSPECTOR_GROUPS });
+})();
+})();
+</script>
 <script src="embed.js"></script>
 <script>
 (function () {
   'use strict';
   const $ = (s) => document.querySelector(s);
+  const KIT = window.MMKit || {};
+  if (KIT.renderIcons) KIT.renderIcons();
+  const theme = KIT.createTheme ? KIT.createTheme({ key: 'ma-theme', button: $('#theme') }) : null;
+  if (theme) {
+    const qTheme = new URLSearchParams(location.search).get('theme');
+    theme.apply(qTheme === 'light' || qTheme === 'dark' ? qTheme : theme.current, !(qTheme === 'light' || qTheme === 'dark'));
+    window.addEventListener('keydown', (e) => {
+      if (e.target.closest?.('input,select,textarea') || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 't' || e.key === 'T') theme.cycle();
+    });
+  }
+
   const DEMOS = {
     dma: {
       params: { graph: 'cycle', 'graph.n': 8, strategy: 'basicPebble', budget: 'inf', termination: 'all-pebbled' },
       buttons: [
-        ['step ×1', (s) => s.call('step', { count: 1 })],
-        ['play', (s) => s.call('play', { speed: 6 })],
-        ['pause', (s) => s.call('pause')],
-        ['build: triangle gadget', (s) => s.call('build', { graph: 'triangle', params: { k: 4, tailLen: 2 }, strategy: 'priorityPebble', strategyParams: { delta: 3, p: 0, q: 1 }, budget: 'inf', termination: 'never' })],
-        ['run to end', (s) => s.call('run', { max: 5000 })],
-        ['reset', (s) => s.call('reset')],
+        ['Step ×1', (s) => s.call('step', { count: 1 })],
+        ['Play', (s) => s.call('play', { speed: 6 })],
+        ['Pause', (s) => s.call('pause')],
+        ['Triangle gadget', (s) => s.call('build', { graph: 'triangle', params: { k: 4, tailLen: 2 }, strategy: 'priorityPebble', strategyParams: { delta: 3, p: 0, q: 1 }, budget: 'inf', termination: 'never' })],
+        ['Run to end', (s) => s.call('run', { max: 5000 })],
+        ['Reset', (s) => s.call('reset')],
       ],
       snippet: `<script src="${new URL('embed.js', location.href).href}"><\/script>
 <div id="sim" style="height:520px"></div>
@@ -170,14 +734,14 @@ footer a{color:var(--pen)}
     treasure: {
       params: { graph: 'example' },
       buttons: [
-        ['step ×1', (s) => s.call('step', { count: 1 })],
-        ['play', (s) => s.call('play', { speed: 4 })],
-        ['pause', (s) => s.call('pause')],
-        ['to the end of the phase', (s) => s.call('phase')],
-        ['build: the example, treasure at d', (s) => s.call('build', { graph: 'example', treasure: 'd' })],
-        ['build: random graph, 16 vertices', (s) => s.call('build', { graph: 'random', params: { n: 16, seed: 3 }, sequence: 'n3' })],
-        ['run to the treasure', (s) => s.call('run')],
-        ['reset', (s) => s.call('reset')],
+        ['Step ×1', (s) => s.call('step', { count: 1 })],
+        ['Play', (s) => s.call('play', { speed: 4 })],
+        ['Pause', (s) => s.call('pause')],
+        ['Next phase', (s) => s.call('phase')],
+        ['Treasure at d', (s) => s.call('build', { graph: 'example', treasure: 'd' })],
+        ['Random (n=16)', (s) => s.call('build', { graph: 'random', params: { n: 16, seed: 3 }, sequence: 'n3' })],
+        ['Run to treasure', (s) => s.call('run')],
+        ['Reset', (s) => s.call('reset')],
       ],
       snippet: `<script src="${new URL('embed.js', location.href).href}"><\/script>
 <div id="th" style="height:520px"></div>
@@ -189,31 +753,31 @@ footer a{color:var(--pen)}
   th.ready.then(async () => {
     await th.call('place', { treasure: 'd' });
     const r = await th.call('run');
-    console.log(r.state.moves, r.state.foundPhase);   // moves, and the phase N that found it
+    console.log(r.state.moves, r.state.foundPhase);
   });
 <\/script>`,
     },
     workbench: {
-      params: { preset: 'agen6triangle', panel: '0' },
+      params: { preset: 'agen6triangle', controls: 'play,step,reset,speed' },
       buttons: [
-        ['step (auto)', (s) => s.call('step', { count: 1 })],
-        ['play', (s) => s.call('play', { speed: 5 })],
-        ['pause', (s) => s.call('pause')],
-        ['preset: A_C4 fig 2a', (s) => s.call('preset', { name: 'ac4fig2a' })],
-        ['exact game', (s) => s.call('analyse', { kind: 'exact' }).then((r) => ({ status: r.status, reason: r.reason, positions: r.positions }))],
-        ['reset', (s) => s.call('reset')],
+        ['Step (auto)', (s) => s.call('step', { count: 1 })],
+        ['Play', (s) => s.call('play', { speed: 5 })],
+        ['Pause', (s) => s.call('pause')],
+        ['A_C4 fig 2a', (s) => s.call('preset', { name: 'ac4fig2a' })],
+        ['Exact game', (s) => s.call('analyse', { kind: 'exact' }).then((r) => ({ status: r.status, reason: r.reason, positions: r.positions }))],
+        ['Reset', (s) => s.call('reset')],
       ],
       snippet: `<script src="${new URL('embed.js', location.href).href}"><\/script>
 <div id="wb" style="height:560px"></div>
 <script>
   const wb = MobileAutomata.embed('#wb', {
     system: 'workbench',
-    params: { preset: 'agen6triangle', panel: '0' },
+    params: { preset: 'agen6triangle' },
   });
   wb.ready.then(async () => {
     await wb.call('setRule', { rule: 'agen6', k: 6 });
     const verdict = await wb.call('analyse', { kind: 'exact' });
-    console.log(verdict.status);            // "explores" or "fails"
+    console.log(verdict.status);
   });
 <\/script>`,
     },
@@ -227,7 +791,7 @@ footer a{color:var(--pen)}
     $('#sys').value = system;
     const d = DEMOS[system];
     sim = MobileAutomata.embed('#frame', { system, params: d.params });
-    sim.ready.then((r) => log(`ready · methods: ${r.methods.join(', ')}`));
+    sim.ready.then((r) => log(`ready · methods: ${(r.methods || []).join(', ')}`));
     let n = 0; sim.on('update', () => { if (++n % 10 === 1) log(`update #${n}`); });
     $('#buttons').innerHTML = '';
     for (const [label, fn] of d.buttons) {
