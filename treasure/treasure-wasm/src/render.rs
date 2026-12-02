@@ -80,19 +80,24 @@ pub fn svg(run: &Run) -> String {
     let pad = 50.0;
     let (w, h) = ((x1 - x0) + 2.0 * pad, (y1 - y0) + 2.0 * pad);
     let (vw, vh) = (w.max(360.0), h.max(240.0));
+    let active = run.moves >= run.motion.delay;
+    let treasure_label = if active {
+        format!("the treasure is at {}{}", g.name(run.treasure), if run.found { " and has been found" } else { "" })
+    } else {
+        "the treasure has yet to appear".into()
+    };
     let last = run.last.as_ref();
     let mut s = String::with_capacity(512 + g.n * 260);
     let _ = write!(
         s,
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"th-graph\" viewBox=\"{:.1} {:.1} {:.1} {:.1}\" role=\"img\" aria-label=\"Graph with {} vertices; the agent is at {}; the treasure is at {}{}\">",
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"th-graph\" viewBox=\"{:.1} {:.1} {:.1} {:.1}\" role=\"img\" aria-label=\"Graph with {} vertices; the agent is at {}; {}\">",
         x0 - pad - (vw - w) / 2.0,
         y0 - pad - (vh - h) / 2.0,
         vw,
         vh,
         g.n,
         g.name(run.cur),
-        g.name(run.treasure),
-        if run.found { " and has been found" } else { "" }
+        treasure_label
     );
     s.push_str("<g class=\"edges\">");
     for (u, v, _, _) in g.edges() {
@@ -123,7 +128,7 @@ pub fn svg(run: &Run) -> String {
         if v == run.start {
             cls.push_str(" start");
         }
-        if v == run.treasure {
+        if active && v == run.treasure {
             cls.push_str(" treasure");
         }
         if run.phase_nodes.contains(&v) {
@@ -141,7 +146,7 @@ pub fn svg(run: &Run) -> String {
             g.name(v),
             g.degree(v),
             if v == run.start { " · start s" } else { "" },
-            if v == run.treasure { " · treasure v*" } else { "" },
+            if active && v == run.treasure { " · treasure v*" } else { "" },
             x,
             y,
             R,
@@ -151,13 +156,15 @@ pub fn svg(run: &Run) -> String {
         );
     }
     s.push_str("</g><g class=\"tags\">");
-    let [a_s, a_star, a_v] = mark_dirs(run);
+    let [a_s, a_star, a_v] = if active { mark_dirs(run) } else { [free_dir(run, run.start, &[], -FRAC_PI_2), 0.0, 0.0] };
     let (sx, sy) = at(run, run.start, a_s, 32.0);
     let _ = write!(s, "<text class=\"tag\" x=\"{:.1}\" y=\"{:.1}\">s</text>", sx, sy);
-    let (tx, ty) = at(run, run.treasure, a_star, 21.0);
-    let _ = write!(s, "<polygon class=\"star\" points=\"{}\"/>", star(tx, ty, 9.0));
-    let (vx, vy) = at(run, run.treasure, a_v, 32.0);
-    let _ = write!(s, "<text class=\"tag\" x=\"{:.1}\" y=\"{:.1}\">v*</text>", vx, vy);
+    if active {
+        let (tx, ty) = at(run, run.treasure, a_star, 21.0);
+        let _ = write!(s, "<polygon class=\"star\" points=\"{}\"/>", star(tx, ty, 9.0));
+        let (vx, vy) = at(run, run.treasure, a_v, 32.0);
+        let _ = write!(s, "<text class=\"tag\" x=\"{:.1}\" y=\"{:.1}\">v*</text>", vx, vy);
+    }
     s.push_str("</g></svg>");
     s
 }

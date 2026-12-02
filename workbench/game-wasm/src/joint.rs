@@ -131,7 +131,7 @@ fn find(g: &Graph, p: &Pos2) -> Option<(&'static Rule, u8, u8)> {
             if a == b && (r.c == ANYC || colour(p.chi, a) == r.c) && r.c1.ok(nbm(g, p.chi, a, None)) {
                 return Some((r, a, b));
             }
-        } else if a != b && g.adj[a as usize] >> b & 1 == 1 {
+        } else if a != b && (g.adj[a as usize] >> b & 1 == 1 || g.adj[b as usize] >> a & 1 == 1) {
             for (u, w) in [(a, b), (b, a)] {
                 if colour(p.chi, u) == r.c && colour(p.chi, w) == r.d && r.c1.ok(nbm(g, p.chi, u, Some(w))) && r.c2.ok(nbm(g, p.chi, w, Some(u))) {
                     return Some((r, u, w));
@@ -174,11 +174,12 @@ impl Joint {
 
 fn role(g: &Graph, p: &Pos2, agent: u8, cur: u8, other: u8, act: Act) -> Role {
     let own = colour(p.chi, cur);
+    let partner = || g.neighbours(cur).filter(|&u| u == other).collect();
     let (action, paints, options) = match act {
         Act::Ps(c) => (Action { paint: c, target: STAY }, true, vec![]),
         Act::Term => (Action { paint: F, target: STOP }, true, vec![]),
-        Act::Pmp(c) => (Action { paint: c, target: PARTNER }, true, vec![other]),
-        Act::Mp => (Action { paint: own, target: PARTNER }, false, vec![other]),
+        Act::Pmp(c) => (Action { paint: c, target: PARTNER }, true, partner()),
+        Act::Mp => (Action { paint: own, target: PARTNER }, false, partner()),
         Act::Mv(c) => (Action { paint: own, target: c }, false, g.neighbours(cur).filter(|&u| colour(p.chi, u) == c).collect()),
     };
     Role { agent, cur, other, row: observe(g, p.chi, cur, other).text(NEED), act: action, paints, options }
@@ -192,7 +193,7 @@ pub fn joint_of(g: &Graph, p: &Pos2) -> Option<Joint> {
     let (r, u, w) = find(g, p)?;
     let (i0, i1) = if p.a == p.b || p.a == u { (0u8, 1u8) } else { (1u8, 0u8) };
     let roles = [role(g, p, i0, u, w, r.acts.0), role(g, p, i1, w, u, r.acts.1)];
-    let blocked = roles.iter().any(|x| x.act.target < NEED && x.options.is_empty());
+    let blocked = roles.iter().any(|x| (x.act.target < NEED || x.act.target == PARTNER) && x.options.is_empty());
     Some(Joint { id: r.id, term: r.acts.0 == Act::Term || r.acts.1 == Act::Term, roles, blocked })
 }
 

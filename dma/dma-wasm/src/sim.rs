@@ -3,6 +3,7 @@
 
 use crate::graph::Graph;
 use crate::phi::{Act, Phi};
+use crate::temporal::Dynamics;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Termination {
@@ -47,20 +48,34 @@ pub struct StepResult {
 }
 
 #[derive(Clone, Debug)]
+pub struct Agent {
+    pub cur: usize,
+    pub start: usize,
+    /// None before the first successful move (the input `(⊥, ξ)`).
+    pub entry: Option<usize>,
+    pub carried: Option<u64>,
+    pub halt: Option<&'static str>,
+}
+
+impl Agent {
+    fn new(start: usize, budget: Option<u64>) -> Self {
+        Self { cur: start, start, entry: None, carried: budget, halt: None }
+    }
+}
+
+#[derive(Clone, Debug)]
 pub struct Sim {
     pub graph: Graph,
     pub phi: Phi,
     pub termination: Termination,
-    /// `None` = infinitely many pebbles.
+    /// Per-agent budget. `None` means infinitely many pebbles.
     pub budget: Option<u64>,
     pub pebbles: Vec<bool>,
     pub visited: Vec<bool>,
-    pub cur: usize,
-    pub start: usize,
-    /// `None` before the first move (the input `(⊥, ξ)`).
-    pub entry: Option<usize>,
-    pub carried: Option<u64>,
-    pub initialized: bool,
+    pub agents: Vec<Agent>,
+    pub last_agent: usize,
+    next_agent: usize,
+    pub(crate) dynamics: Dynamics,
     pub terminated: bool,
     pub halt: Option<&'static str>,
     pub steps: u64,
@@ -69,22 +84,30 @@ pub struct Sim {
     pub last: Option<StepResult>,
 }
 
+// The existing single-agent snapshot and renderer use the last active agent.
+impl std::ops::Deref for Sim {
+    type Target = Agent;
+
+    fn deref(&self) -> &Agent {
+        &self.agents[self.last_agent]
+    }
+}
+
 impl Sim {
-    pub fn new(graph: Graph, phi: Phi, budget: Option<u64>, termination: Termination) -> Sim {
-        let n = graph.n;
+    pub fn new(graph: Graph, phi: Phi, budget: Option<u64>, termination: Termination) -> Self {
         let start = graph.root;
-        let mut s = Sim {
-            graph,
-            phi,
-            termination,
-            budget,
+        Self::with_modes(graph, phi, budget, termination, &[start], Dynamics::Static)
+    }
+
+    pub(crate) fn with_modes(graph: Graph, phi: Phi, budget: Option<u64>, termination: Termination, starts: &[usize], dynamics: Dynamics) -> Self {
+        let n = graph.n;
+        let mut s = Self {
+            graph, phi, termination, budget, dynamics,
             pebbles: vec![false; n],
             visited: vec![false; n],
-            cur: start,
-            start,
-            entry: None,
-            carried: budget,
-            initialized: false,
+            agents: starts.iter().map(|&start| Agent::new(start, budget)).collect(),
+            last_agent: 0,
+            next_agent: 0,
             terminated: false,
             halt: None,
             steps: 0,
@@ -96,16 +119,16 @@ impl Sim {
         s
     }
 
-    /// Back to the start vertex, no pebbles placed, the budget in hand.
+    /// Back to the start vertices, no pebbles placed, each budget in hand.
     pub fn reset(&mut self) {
-        self.pebbles.iter_mut().for_each(|b| *b = false);
-        self.visited.iter_mut().for_each(|b| *b = false);
-        self.start = self.graph.root;
-        self.cur = self.start;
-        self.visited[self.cur] = true;
-        self.entry = None;
-        self.carried = self.budget;
-        self.initialized = false;
+        self.pebbles.fill(false);
+        self.visited.fill(false);
+        for agent in &mut self.agents {
+            *agent = Agent::new(agent.start, self.budget);
+            self.visited[agent.start] = true;
+        }
+        self.last_agent = 0;
+        self.next_agent = 0;
         self.terminated = false;
         self.halt = None;
         self.steps = 0;
@@ -128,44 +151,56 @@ impl Sim {
         if self.terminated {
             return StepResult { status: "Terminated", action: "Halt".into(), exit_port: None, input: None, terminated: true, halt: self.halt };
         }
+        while self.agents[self.next_agent].halt.is_some() {
+            self.next_agent = (self.next_agent + 1) % self.agents.len();
+        }
+        self.last_agent = self.next_agent;
+        self.next_agent = (self.next_agent + 1) % self.agents.len();
+        let step = self.steps;
         self.steps += 1;
-        let u = self.cur;
+        let a = &mut self.agents[self.last_agent];
+        let u = a.cur;
         let d = self.graph.degree(u);
         let full = self.pebbles[u];
-        let (op, input) = if !self.initialized {
-            self.initialized = true;
-            (self.phi.start, format!("(⊥, {})", d))
-        } else {
-            let p = self.entry.unwrap_or(0);
+        let (op, input) = if let Some(p) = a.entry {
             let input = format!("({}, {}, {})", p, d, if full { 'f' } else { 'e' });
             match self.phi.trans.get(&(d, p, full)) {
                 Some(&op) => (op, input),
-                None => {
-                    self.terminated = true;
-                    self.halt = Some("Φ undefined");
-                    return StepResult { status: "No transition", action: "Halt".into(), exit_port: None, input: Some(input), terminated: true, halt: self.halt };
-                }
+                None => return self.retire("No transition", "Halt".into(), None, input, "Φ undefined"),
             }
+        } else {
+            (self.phi.start, format!("(⊥, {})", d))
         };
+        let half = usize::try_from(op.port).ok().and_then(|port| {
+            // Legacy graphs check against degree. Directed custom exits may
+            // have sparse labels and can be named explicitly in the table.
+            let valid = port < d || self.graph.edges.iter().any(|e| e.directed && e.u == u && e.port_u == port);
+            valid.then(|| self.graph.adj[u].iter().find(|h| h.port == port).copied()).flatten()
+        });
+        if let Some(h) = half {
+            if !self.dynamics.available(u, h.neighbor, step) {
+                self.last_edge = None;
+                return StepResult { status: "Edge unavailable", action: "blocked".into(), exit_port: Some(op.port), input: Some(input), terminated: false, halt: None };
+            }
+        }
 
-        // the action on the current vertex, before moving
         let mut action = op.act.name().to_string();
         match op.act {
             Act::Drop => {
-                if !self.pebbles[u] && self.carried != Some(0) {
+                if !full && a.carried != Some(0) {
                     self.pebbles[u] = true;
-                    if let Some(c) = self.carried.as_mut() {
+                    if let Some(c) = a.carried.as_mut() {
                         *c -= 1;
                     }
                 } else {
-                    action = if self.pebbles[u] { "drop (no-op: full)" } else { "drop (no-op: no pebble)" }.into();
+                    action = if full { "drop (no-op: full)" } else { "drop (no-op: no pebble)" }.into();
                 }
             }
             Act::Pick => {
-                if self.pebbles[u] {
+                if full {
                     self.pebbles[u] = false;
-                    if let Some(c) = self.carried.as_mut() {
-                        *c += 1;
+                    if let Some(c) = a.carried.as_mut() {
+                        *c = c.saturating_add(1);
                     }
                 } else {
                     action = "pick (no-op: empty)".into();
@@ -174,41 +209,39 @@ impl Sim {
             Act::Abstain => {}
         }
 
-        // the move
-        let half = if op.port >= 0 && (op.port as usize) < d { self.graph.adj[u].iter().find(|h| h.port as i64 == op.port).copied() } else { None };
         let Some(h) = half else {
-            self.terminated = true;
-            self.halt = Some("Invalid port");
-            return StepResult { status: "Invalid port", action, exit_port: Some(op.port), input: Some(input), terminated: true, halt: self.halt };
+            return self.retire("Invalid port", action, Some(op.port), input, "Invalid port");
         };
-        self.cur = h.neighbor;
-        self.entry = Some(h.neighbor_port);
-        self.visited[self.cur] = true;
+        a.cur = h.neighbor;
+        a.entry = Some(h.neighbor_port);
+        self.visited[a.cur] = true;
         self.moves += 1;
         self.last_edge = Some((u, h.neighbor));
 
-        let mut r = StepResult { status: if full { "Full" } else { "Empty" }, action, exit_port: Some(op.port), input: Some(input), terminated: false, halt: None };
-        self.apply_termination(&mut r);
-        r
-    }
-
-    fn apply_termination(&mut self, r: &mut StepResult) {
+        let status = if full { "Full" } else { "Empty" };
         let all = self.pebbles.iter().all(|&b| b);
-        let exhausted = matches!(self.budget, Some(b) if b > 0) && self.carried == Some(0);
-        let at_start = self.cur == self.start;
         let reason = match self.termination {
-            Termination::Never => None,
             Termination::AllPebbled if all => Some("All nodes pebbled"),
-            Termination::ReturnToStart if all && at_start => Some("Returned to start with all pebbled"),
-            Termination::Exhausted if exhausted => Some("Pebble budget exhausted"),
+            Termination::ReturnToStart if all && self.agents.iter().all(|a| a.cur == a.start) => Some("Returned to start with all pebbled"),
+            Termination::Exhausted if matches!(self.budget, Some(b) if b > 0) && self.carried == Some(0) => {
+                return self.retire(status, action, Some(op.port), input, "Pebble budget exhausted");
+            }
             _ => None,
         };
         if let Some(reason) = reason {
             self.terminated = true;
             self.halt = Some(reason);
-            r.terminated = true;
-            r.halt = Some(reason);
         }
+        StepResult { status, action, exit_port: Some(op.port), input: Some(input), terminated: self.terminated, halt: reason }
+    }
+
+    fn retire(&mut self, status: &'static str, action: String, exit_port: Option<i64>, input: String, reason: &'static str) -> StepResult {
+        self.agents[self.last_agent].halt = Some(reason);
+        if self.agents.iter().all(|a| a.halt.is_some()) {
+            self.terminated = true;
+            self.halt = Some(if self.agents.len() == 1 { reason } else { "All agents halted" });
+        }
+        StepResult { status, action, exit_port, input: Some(input), terminated: self.terminated, halt: Some(reason) }
     }
 }
 
@@ -272,5 +305,26 @@ mod tests {
         let r = s.step();
         assert_eq!(r.status, "Invalid port");
         assert!(s.terminated);
+    }
+}
+
+#[cfg(test)]
+mod multi_tests {
+    use super::*;
+    use crate::{graph, phi};
+
+    #[test]
+    fn a_retired_agent_does_not_halt_its_peer() {
+        let g = graph::build("custom", &[("n".into(), 3)], "0.0->1.0,1.0->0.0").unwrap();
+        let p = phi::build("basic", &g.degrees(), &[]).unwrap();
+        let mut s = Sim::with_modes(g, p, Some(0), Termination::Never, &[2, 0], Dynamics::Static);
+        assert_eq!(s.step().status, "Invalid port");
+        assert!(!s.terminated);
+        assert_eq!(s.agents[0].halt, Some("Invalid port"));
+        s.step();
+        s.step();
+        assert_eq!(s.last_agent, 1);
+        assert_eq!(s.moves, 2);
+        assert_eq!(s.agents[1].cur, 0);
     }
 }

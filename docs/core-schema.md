@@ -1,0 +1,26 @@
+# MobileAutomata simulator options
+
+The Rust engines accept one `key value` per line through their WebAssembly API. `explore` takes command-line options or a complete request via `--request-file`. `dma_cli` and `treasure_cli` read requests on stdin, with a line containing `---` between commands. They emit one JSON result per command.
+
+## Colour exploration
+
+- `directed 1` / `--directed` enables directed graph metadata. An edge `u->v` is traversable only from `u` to `v` and also enables directed mode automatically. An edge `u-v` permits traversal both ways. The underlying undirected graph must be connected.
+- One-agent `play` and `walks` accept up to 256 vertices, including degrees above 15 on graphs with more than 32 vertices. Large results carry `large: true` and `n`. Use `own.[count0,count1,...]` with decimal counts for rows that exceed the hexadecimal count format. Exact search and two-agent runs retain their 32-vertex limit.
+- `timing sync|async` / `--timing sync|async` applies to two-agent `exact` and `play`. Sync reads both actions from the same snapshot, with paints applied in agent-ID order. Async exact branches over enabled agents. Async play gives first preference to the agent that did not act last. In `a2c4`, async schedules the two roles of each joint action individually, using the same snapshot for both.
+- `faults crash:<id>:<step>` or `faults byzantine:<id>:<seed>` / `--faults SPEC` uses agent IDs 0 and 1. Crash freezes the agent before the given zero-based step. Exploration then requires full coverage and the surviving agent to return and stop at the start. The trace reports the crashed ID when the fault occurs. Byzantine actions are reproducible for a seed and position, with arbitrary valid recolouring and a choice of staying or taking an outgoing edge. These actions have trace target `-5`.
+- `whiteboard 0..16` / `--whiteboard BITS` allocates that many bits per vertex, initially zero. The default is disabled. A single-agent table row `own.bag@read paint>target@write` matches an exact local board value and sets the value before leaving the vertex. Each suffix is optional. A guarded row takes precedence when it matches, and any action without a write increments the board up to its maximum. `cmd step` takes optional `wb` values in vertex order. The built-in two-agent rules increment the board on each applied action in `exact` and `play`.
+
+## DMA pebble automata
+
+The following options go on `cmd build`.
+
+- A custom edge `u.pu->v.pv` leaves `u` by port `pu` and enters `v` by port `pv`. Undirected explicit edges use `u.pu-v.pv`. Directed edges have separate incoming and outgoing port labels. Presets assume dense outgoing labels. Explicit `set` rows can name sparse directed ports. The graph result lists directed edge indices in `directedEdges`.
+- `temporal u-v:period:phase` activates the link when the global zero-based activation index modulo `period` is `phase`. Repeat the key or give comma-separated schedules to control multiple links. Unscheduled links remain available. `dynamics 1-interval` alternates the full graph with versions that omit a cycle edge, preserving a connected underlying graph. An unavailable edge consumes one activation and leaves the agent position, entry port, and pebbles as they were.
+- `agents 1..400` sets the team size. `starts v0,v1,...` gives each agent a start, defaulting to the graph root for each agent. Agents activate in round-robin order, skip halted agents, and use separate entry ports and pebble budgets with shared vertex pebbles and visits. The multi-agent state adds `agents` and `activeAgent`. `cmd reset` restores every start, budget, and the schedule clock.
+
+## Treasure search
+
+- On graph `build` or `place`, `treasure_delay d` makes the treasure visible after `d` moves. `treasure_move period:mode` relocates it at each period after it appears, before checking for a meeting. `forward` takes port zero, `bounce` reverses through the last arrival port, and `random` chooses a port from the run seed. `treasure_move none` disables movement. Reset restores the initial position and clock.
+- `cmd geometric` starts a standalone run. Set `domain line|plane`, `treasure x` or `treasure x,y`, `speeds s0,s1,...`, and optional `count` / `max` in ticks. Up to 16 agents start at the origin, each taking 1–32 unit moves per tick. The line route alternates doubling excursions. The plane route follows a square spiral. Agents start in different directions by ID.
+- Use `communication f2f|sr|wireless` for colocated, Manhattan-radius, or global reports. Set `radius` with `sr`, which defaults to 2. `faults crash:<id>:<tick>` freezes an agent before the given tick. `faults byzantine:<id>:<seed>` replaces its route with a seeded walk and sends false sightings. The result distinguishes honest physical discovery from received reports. It includes positions, speeds, distances, and discovery time. The run stops when all surviving honest agents have located the treasure or received a true report, or when the tick budget ends.
+- The geometric run also accepts `treasure_delay` and `treasure_move`, measured in ticks. `forward` moves along positive x, `bounce` alternates directions along x, and `random` takes a seeded unit move.

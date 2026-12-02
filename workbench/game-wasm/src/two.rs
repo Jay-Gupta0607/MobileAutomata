@@ -32,6 +32,7 @@ const HEAD: u8 = 4;
 /// Targets that exist only with two agents (STAY = 255 and STOP = 254 are the engine's).
 pub const WAIT: u8 = 253;
 pub const PARTNER: u8 = 252;
+const BYZANTINE: u8 = 251;
 
 /// What one agent sees.  `cnt[c][1]` counts the neighbours of colour `c` that hold the other agent (0 or 1).
 #[derive(Clone, Copy, Debug)]
@@ -483,6 +484,8 @@ pub struct Trace2 {
     pub steps: Vec<Step2>,
     pub repeat_at: Option<usize>,
     pub end: Pos2,
+    crashed: Option<u8>,
+    board: Option<(u8, [u16; MAXN])>,
     /// the last position has no agent that can act and the agents have not both stopped
     pub stuck: bool,
 }
@@ -537,7 +540,7 @@ fn trace_of(g: &Graph, chain: &[Pos2], repeat_at: Option<usize>, m: Model) -> Tr
     let steps: Vec<Step2> = (0..chain.len().saturating_sub(1)).map(|w| step_between(g, &chain[w], &chain[w + 1], m)).collect();
     let end = *chain.last().unwrap();
     let stuck = !over(&end) && repeat_at.is_none() && matches!(successors_pos(g, &end, m), Ok(v) if v.is_empty());
-    Trace2 { steps, repeat_at, end, stuck }
+    Trace2 { steps, repeat_at, end, stuck, crashed: None, board: None }
 }
 
 pub(crate) fn root(g: &Graph) -> Pos2 {
@@ -552,9 +555,23 @@ pub fn exact_game2(g: &Graph, cap: usize) -> Outcome2 {
 }
 
 pub fn exact_game_m(g: &Graph, cap: usize, m: Model) -> Outcome2 {
-    let start = root(g);
+    exact_game_with(
+        cap, m, root(g), |p| *p, |p| won(g, p), |p| successors_pos(g, p, m),
+        |chain, repeat_at| trace_of(g, chain, repeat_at, m),
+    )
+}
+
+fn exact_game_with<S: Copy + Eq + std::hash::Hash>(
+    cap: usize,
+    m: Model,
+    start: S,
+    position: impl Fn(&S) -> Pos2,
+    wins: impl Fn(&S) -> bool,
+    successors: impl Fn(&S) -> Result<Vec<S>, Obs2>,
+    trace: impl Fn(&[S], Option<usize>) -> Trace2,
+) -> Outcome2 {
     let mut states = vec![start];
-    let mut index: Map<Pos2, u32> = Map::default();
+    let mut index: Map<S, u32> = Map::default();
     index.insert(start, 0);
     let mut parent: Vec<u32> = vec![0];
     let mut succ_start: Vec<u32> = vec![0];
@@ -562,8 +579,8 @@ pub fn exact_game_m(g: &Graph, cap: usize, m: Model) -> Outcome2 {
     let mut i = 0usize;
     while i < states.len() {
         let p = states[i];
-        if !over(&p) {
-            match successors_pos(g, &p, m) {
+        if !over(&position(&p)) {
+            match successors(&p) {
                 Err(o) => {
                     let mut chain = vec![i as u32];
                     let mut j = i as u32;
@@ -572,8 +589,8 @@ pub fn exact_game_m(g: &Graph, cap: usize, m: Model) -> Outcome2 {
                         chain.push(j);
                     }
                     chain.reverse();
-                    let ps: Vec<Pos2> = chain.iter().map(|&c| states[c as usize]).collect();
-                    return Outcome2::Undefined { row: o.text(m.need()), path: trace_of(g, &ps, None, m) };
+                    let ps: Vec<S> = chain.iter().map(|&c| states[c as usize]).collect();
+                    return Outcome2::Undefined { row: o.text(m.need()), path: trace(&ps, None) };
                 }
                 Ok(list) => {
                     for q in list {
@@ -620,7 +637,7 @@ pub fn exact_game_m(g: &Graph, cap: usize, m: Model) -> Outcome2 {
     let mut rank = vec![0u32; n];
     let mut queue: Vec<u32> = Vec::new();
     for p in 0..n {
-        if won(g, &states[p]) {
+        if wins(&states[p]) {
             win[p] = true;
             queue.push(p as u32);
         }
@@ -645,12 +662,12 @@ pub fn exact_game_m(g: &Graph, cap: usize, m: Model) -> Outcome2 {
     if win[0] {
         let mut chain = vec![states[0]];
         let mut at = 0u32;
-        while !over(&states[at as usize]) {
+        while !over(&position(&states[at as usize])) {
             let next = succs(at).into_iter().max_by_key(|&j| rank[j as usize]).unwrap();
             chain.push(states[next as usize]);
             at = next;
         }
-        return Outcome2::Explores { positions: n, trace: trace_of(g, &chain, None, m) };
+        return Outcome2::Explores { positions: n, trace: trace(&chain, None) };
     }
     // a trapping play: stay among losing positions, prefer a step that visits something new, until a position repeats
     let mut chain = vec![states[0]];
@@ -661,7 +678,7 @@ pub fn exact_game_m(g: &Graph, cap: usize, m: Model) -> Outcome2 {
             break Some(s);
         }
         seen.insert(at, chain.len() - 1);
-        let p = states[at as usize];
+        let p = position(&states[at as usize]);
         if over(&p) {
             break None; // both stopped, in the wrong place
         }
@@ -672,7 +689,7 @@ pub fn exact_game_m(g: &Graph, cap: usize, m: Model) -> Outcome2 {
             }
             let better = match choice {
                 None => true,
-                Some(c) => states[j as usize].vis != p.vis && states[c as usize].vis == p.vis,
+                Some(c) => position(&states[j as usize]).vis != p.vis && position(&states[c as usize]).vis == p.vis,
             };
             if better {
                 choice = Some(j);
@@ -686,7 +703,7 @@ pub fn exact_game_m(g: &Graph, cap: usize, m: Model) -> Outcome2 {
             }
         }
     };
-    Outcome2::Fails { positions: n, method: "exact game".into(), trace: trace_of(g, &chain, repeat_at, m) }
+    Outcome2::Fails { positions: n, method: "exact game".into(), trace: trace(&chain, repeat_at) }
 }
 
 /// One play under an adversary that prefers the vertices in `pref` (a vertex not listed comes last, the smaller
@@ -747,6 +764,7 @@ fn target_json2(t: u8) -> String {
         STOP => "-2".into(),
         WAIT => "-3".into(),
         PARTNER => "-4".into(),
+        BYZANTINE => "-5".into(),
         c => c.to_string(),
     }
 }
@@ -772,16 +790,34 @@ pub(crate) fn step_json2(s: &Step2) -> String {
 
 fn trace_json2(g: &Graph, t: &Trace2) -> String {
     let steps: Vec<String> = t.steps.iter().map(step_json2).collect();
-    let stopped_at = if over(&t.end) && t.end.a == t.end.b { t.end.a.to_string() } else { "null".to_string() };
+    let stopped_at = if over(&t.end) {
+        match t.crashed {
+            Some(id) => t.end.at(1 - id).to_string(),
+            None if t.end.a == t.end.b => t.end.a.to_string(),
+            _ => "null".to_string(),
+        }
+    } else {
+        "null".to_string()
+    };
+    let mut extra = String::new();
+    if let Some(id) = t.crashed {
+        extra.push_str(&format!(",\"crashed\":{id}"));
+    }
+    if let Some((bits, board)) = &t.board {
+        let values = board[..g.n as usize].iter().map(u16::to_string).collect::<Vec<_>>().join(",");
+        let max = u16::MAX >> (16 - bits);
+        extra.push_str(&format!(",\"whiteboard\":{{\"bits\":{bits},\"max\":{max},\"values\":[{values}]}}"));
+    }
     format!(
-        "{{\"repeat_at\":{},\"unvisited\":{},\"stopped_at\":{},\"stuck\":{},\"agents\":[{},{}],\"steps\":[{}]}}",
+        "{{\"repeat_at\":{},\"unvisited\":{},\"stopped_at\":{},\"stuck\":{},\"agents\":[{},{}],\"steps\":[{}]{}}}",
         t.repeat_at.map_or("null".to_string(), |r| r.to_string()),
         mask_list(g.full() & !t.end.vis),
         stopped_at,
         t.stuck,
         t.end.a,
         t.end.b,
-        steps.join(",")
+        steps.join(","),
+        extra
     )
 }
 
@@ -803,11 +839,15 @@ fn fail_reason2(g: &Graph, t: &Trace2) -> &'static str {
 
 fn indicators2(g: &Graph, t: &Trace2) -> String {
     let e = &t.end;
-    format!("{{\"visited_all\":{},\"stopped\":{},\"stopped_at_start\":{}}}", e.vis == g.full(), over(e), over(e) && e.a == g.s && e.b == g.s)
+    format!("{{\"visited_all\":{},\"stopped\":{},\"stopped_at_start\":{}}}", e.vis == g.full(), over(e), over(e) && (t.crashed == Some(0) || e.a == g.s) && (t.crashed == Some(1) || e.b == g.s))
 }
 
 fn outcome_json2(g: &Graph, o: &Outcome2) -> String {
-    let head = "\"model\":\"paper\",\"agents\":2";
+    let head = if g.directed {
+        "\"model\":\"paper\",\"agents\":2,\"directed\":true"
+    } else {
+        "\"model\":\"paper\",\"agents\":2"
+    };
     match o {
         Outcome2::Explores { positions, trace } => format!("{{\"status\":\"explores\",{},\"positions\":{},\"indicators\":{},\"trace\":{}}}", head, positions, indicators2(g, trace), trace_json2(g, trace)),
         Outcome2::Fails { positions, method, trace } => format!("{{\"status\":\"fails\",{},\"positions\":{},\"method\":{},\"indicators\":{},\"reason\":\"{}\",\"trace\":{}}}", head, positions, js(method), indicators2(g, trace), fail_reason2(g, trace), trace_json2(g, trace)),
@@ -820,14 +860,17 @@ fn outcome_json2(g: &Graph, o: &Outcome2) -> String {
 // ------------------------------------------------------------------ the request
 /// A request with `agents 2`.  Keys as for one agent, plus `cur2` (the second agent's vertex) and `term` (two flags,
 /// 1 = that agent has stopped) for `step`; the rule is the built-in `default a2c5`; `walks` is not offered.
-pub fn handle(r: &Request) -> String {
+pub(super) fn handle(r: &Request) -> String {
+    if (r.timing.is_some() || r.faults.is_some() || r.whiteboard > 0) && !matches!(r.cmd.as_str(), "exact" | "play") {
+        return err("timing, faults and whiteboard apply to two-agent exact and play");
+    }
     let Some(m) = Model::of(&r.default_raw) else {
         return err(&format!("two agents run a built-in rule: {}, {} or {} (default {})", NAME, super::joint::NAME, NAME_N, NAME));
     };
     if r.k < m.need() {
         return err(&format!("{} needs {} colours (k {})", m.name(), m.need(), m.need()));
     }
-    if !r.table.is_empty() || !r.bad_rows.is_empty() {
+    if !r.table.is_empty() || !r.wb_guarded.is_empty() || !r.bad_rows.is_empty() {
         return err(&format!("two agents: rule tables are not supported, the built-in rule is {}", m.name()));
     }
     if r.model == "classic" {
@@ -846,11 +889,15 @@ pub fn handle(r: &Request) -> String {
             None => "{\"status\":\"ok\",\"defined\":false}".to_string(),
         };
     }
-    let g = match &r.graph {
-        Some(Ok(g)) => g,
-        Some(Err(e)) => return err(e),
-        None => return err("graph: missing"),
+    let Some(raw) = r.graph_raw.as_deref() else { return err("graph: missing") };
+    let graph = match Graph::parse_with(raw, r.directed) {
+        Ok(g) => g,
+        Err(e) => return err(&e),
     };
+    let g = &graph;
+    if r.timing.is_some() || r.faults.is_some() || r.whiteboard > 0 {
+        return variants::handle(g, r, m);
+    }
     match r.cmd.as_str() {
         "step" => {
             let (Some(cur), Some(cur2)) = (r.cur, r.cur2) else { return err("cur and cur2: missing") };
@@ -1079,7 +1126,7 @@ mod tests {
     fn failures_are_reported_with_their_reason() {
         let g = graph(3, 0, &[(0, 1), (1, 2)]);
         let end = |a: u8, b: u8, ta: bool, tb: bool, vis: u32| Pos2 { chi: 0, a, b, ta, tb, vis };
-        let trace = |end: Pos2, repeat_at: Option<usize>, stuck: bool| Trace2 { steps: vec![], repeat_at, end, stuck };
+        let trace = |end: Pos2, repeat_at: Option<usize>, stuck: bool| Trace2 { steps: vec![], repeat_at, end, stuck, crashed: None, board: None };
         // both stopped on the start with a vertex unvisited
         let early = trace(end(0, 0, true, true, 0b011), None, false);
         assert_eq!(fail_reason2(&g, &early), "stopped_early");
@@ -1285,3 +1332,6 @@ mod tests {
         }
     }
 }
+
+#[path = "two_variants.rs"]
+mod variants;

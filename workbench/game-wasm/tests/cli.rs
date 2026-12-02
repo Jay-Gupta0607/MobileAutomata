@@ -456,3 +456,70 @@ fn two_agents_that_do_not_communicate_run_the_neighbour_sheet() {
     assert!(stderr(&one).contains("a2c4n is a two-agent rule: add --agents 2"), "{}", stderr(&one));
     assert!(stdout(&run(&["--help"])).contains("a2c4n"), "--help does not mention a2c4n");
 }
+
+#[test]
+fn directed_play_respects_arcs_and_undirected_play_can_reverse() {
+    let args = ["play", "--graph", "3 1 0->1,1->2", "--rule", "chasewhite", "--directed"];
+    let forward = run(&args);
+    assert_eq!(code(&forward), 1, "{}", stdout(&forward));
+    assert!(stdout(&forward).contains("\"directed\":true"));
+    assert!(stdout(&forward).contains("\"options\":[2],\"next\":2"));
+    assert!(stdout(&forward).contains("\"unvisited\":[0]"));
+
+    let both = run(&["play", "--graph", "2 1 0-1", "--rule", "chasewhite"]);
+    assert_eq!(code(&both), 0);
+    assert!(stdout(&both).contains("\"options\":[0],\"next\":0"));
+}
+
+#[test]
+fn largest_workbench_graph_plays_and_walks_with_vertex_255() {
+    let edges = (1..256).map(|v| format!("{}->{}", v - 1, v)).collect::<Vec<_>>();
+    let graph = format!("256 0 {}", edges.join(","));
+    let played = run(&["play", "--graph", &graph, "--rule", "chasewhite", "--directed", "--prefer", "255"]);
+    assert_eq!(code(&played), 0, "{}", stdout(&played));
+    assert!(stdout(&played).contains("\"n\":256,\"large\":true"));
+    assert!(stdout(&played).contains("\"next\":255"));
+    let walked = run(&["walks", "--graph", &graph, "--rule", "chasewhite", "--walks", "2"]);
+    assert_eq!(code(&walked), 4, "{}", stdout(&walked));
+    assert!(stdout(&walked).contains("\"walks\":5"));
+    assert_eq!(code(&run(&["exact", "--graph", &graph, "--rule", "chasewhite"])), 64);
+    assert_eq!(code(&run(&["play", "--graph", "257 0"])), 64);
+}
+
+#[test]
+fn timing_controls_joint_roles_and_faults_are_reported() {
+    let base = ["play", "--graph", "2 0 0-1", "--agents", "2", "--rule", "a2c4"];
+    let sync = run(&[&base[..], &["--timing", "sync"]].concat());
+    assert_eq!(code(&sync), 0, "{}", stdout(&sync));
+    assert!(stdout(&sync).contains("\"second\":"));
+    let asynchronous = run(&[&base[..], &["--timing", "async"]].concat());
+    assert_eq!(code(&asynchronous), 0, "{}", stdout(&asynchronous));
+    assert!(!stdout(&asynchronous).contains("\"second\":"));
+    assert!(stdout(&asynchronous).contains("\"timing\":\"async\""));
+
+    let crash = run(&["exact", "--graph", "1 0", "--agents", "2", "--faults", "crash:0:0"]);
+    assert_eq!(code(&crash), 0, "{}", stdout(&crash));
+    assert!(stdout(&crash).contains("\"crashed\":0"));
+    assert!(stdout(&crash).contains("\"faults\":{\"type\":\"crash\",\"agent\":0,\"step\":0}"));
+    let args = [&base[..], &["--timing", "async", "--faults", "byzantine:0:7", "--budget", "12"]].concat();
+    let faulty = run(&args);
+    assert!(stdout(&faulty).contains("\"target\":-5"));
+    assert!(stdout(&faulty).contains("\"type\":\"byzantine\""));
+    assert_eq!(stdout(&faulty), stdout(&run(&args)));
+    assert_eq!(code(&run(&[&base[..], &["--faults", "crash:2:0"]].concat())), 64);
+}
+
+#[test]
+fn whiteboard_reads_writes_and_saturates_without_altering_colour_rows() {
+    let table = Temp::new("whiteboard-table", "0.10000@0 0>stay@1\n0.10000@1 0>0@0\n");
+    for cmd in ["exact", "play"] {
+        let output = run(&[cmd, "--graph", "2 0 0->1", "--whiteboard", "1", "--table", table.path()]);
+        assert_eq!(code(&output), 0, "{}", stdout(&output));
+        assert!(stdout(&output).contains("\"whiteboard\":{\"bits\":1,\"max\":1,\"values\":[0,0]}"));
+        assert!(stdout(&output).contains("\"next\":1"));
+    }
+    let visit = run(&["play", "--graph", "2 1 0->1", "--rule", "chasewhite", "--whiteboard", "2"]);
+    assert_eq!(code(&visit), 1);
+    assert!(stdout(&visit).contains("\"values\":[0,3]"));
+    assert_eq!(code(&run(&["play", "--graph", "2 0 0-1", "--whiteboard", "17"])), 64);
+}

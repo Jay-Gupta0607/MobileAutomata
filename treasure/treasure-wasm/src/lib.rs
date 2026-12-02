@@ -13,12 +13,13 @@
 //! (see [`handle`]) and returns length-prefixed UTF-8 JSON.  The run is kept in
 //! the module between calls (one per WebAssembly instance).
 
+mod geometric;
 pub mod graph;
 pub mod hunt;
 pub mod render;
 
 use graph::Graph;
-use hunt::{Run, SeqKind};
+use hunt::{MoveMode, Run, SeqKind, TreasureMotion};
 use std::cell::RefCell;
 use std::fmt::Write;
 
@@ -43,6 +44,9 @@ struct Request {
     edges: String,
     start: Option<String>,
     treasure: Option<String>,
+    treasure_delay: Option<u64>,
+    treasure_move: Option<Option<(u64, MoveMode)>>,
+    geometric: geometric::Options,
     sequence: Option<String>,
     seed: Option<u32>,
     portseed: Option<u32>,
@@ -66,6 +70,19 @@ fn parse(input: &str) -> Request {
             "edges" => r.edges = val.to_string(),
             "start" => r.start = Some(val.to_string()),
             "treasure" => r.treasure = Some(val.to_string()),
+            "treasure_delay" => match val.parse() {
+                Ok(delay) => r.treasure_delay = Some(delay),
+                Err(_) => r.bad.push(not_whole("treasure_delay")),
+            },
+            "treasure_move" => match TreasureMotion::parse_movement(val) {
+                Ok(movement) => r.treasure_move = Some(movement),
+                Err(e) => r.bad.push(e),
+            },
+            "domain" => r.geometric.domain = Some(val.to_string()),
+            "communication" => r.geometric.communication = Some(val.to_string()),
+            "radius" => r.geometric.radius = Some(val.to_string()),
+            "speeds" => r.geometric.speeds = Some(val.to_string()),
+            "faults" => r.geometric.faults = Some(val.to_string()),
             "sequence" => r.sequence = Some(val.to_string()),
             // seeds out of range are taken to the nearest end, as the graphs' parameters are
             "seed" => match whole(val) {
@@ -236,12 +253,29 @@ fn last_json(r: &Run) -> String {
     }
 }
 
+impl Request {
+    fn motion(&self, previous: TreasureMotion) -> TreasureMotion {
+        TreasureMotion {
+            delay: self.treasure_delay.unwrap_or(previous.delay),
+            movement: self.treasure_move.unwrap_or(previous.movement),
+        }
+    }
+}
+
 fn snapshot(s: &Session, full: bool, svg: bool) -> String {
     let mut o = String::from("{\"status\":\"ok\"");
     if full {
         let _ = write!(o, ",\"graph\":{}", graph_json(s));
     }
     let _ = write!(o, ",\"state\":{},\"last\":{}", state_json(&s.run), last_json(&s.run));
+    let r = &s.run;
+    if r.motion.enabled() {
+        let movement = r.motion.movement.map_or("null".to_string(), |(period, mode)| {
+            format!("{{\"period\":{period},\"mode\":\"{}\"}}", mode.name())
+        });
+        let _ = write!(o, ",\"treasureMotion\":{{\"initial\":{},\"delay\":{},\"active\":{},\"movement\":{}}}",
+            r.initial_treasure, r.motion.delay, r.moves >= r.motion.delay, movement);
+    }
     if svg {
         let _ = write!(o, ",\"svg\":{}", js(&render::svg(&s.run)));
     }
@@ -261,10 +295,13 @@ fn snapshot(s: &Session, full: bool, svg: bool) -> String {
 ///                                    ports), either one optionally after `n start` (the workbench's import format)
 ///   start <vertex>                   the start s (default: the family's)
 ///   treasure <vertex>                the treasure v* (default: the example's t unless it is the start, else a farthest vertex)
+///   treasure_delay <moves>           visible from this tick (default 0)
+///   treasure_move <period>:<mode>    forward (port 0), bounce (backtrack), random, or none
 ///   sequence <key>                   example | n3 | n2 (default example)
 ///   seed <int>                       of the random sequences (default 1)
 ///   portseed <int>                   0 keeps the family's ports, otherwise they are shuffled (seeded)
-/// cmd place                        start and/or treasure; the run restarts
+/// cmd geometric                    standalone line/plane search; see geometric::run
+/// cmd place                        start, treasure and/or motion; the run restarts
 /// cmd sequence                     sequence and/or seed; the run restarts
 /// cmd ports                        portseed; the run restarts
 /// cmd reset                        back to the start
@@ -279,9 +316,16 @@ pub fn handle(input: &str) -> String {
     if let Some(b) = r.bad.first() {
         return err(b);
     }
+    if r.cmd != "geometric" && r.geometric.present() {
+        return err("domain, communication, radius, speeds and faults require cmd geometric");
+    }
+    if !matches!(r.cmd.as_str(), "build" | "place" | "geometric") && (r.treasure_delay.is_some() || r.treasure_move.is_some()) {
+        return err("treasure_delay and treasure_move apply to build, place and geometric");
+    }
     match r.cmd.as_str() {
         "catalog" => return catalog(),
         "build" => return build(&r),
+        "geometric" => return geometric::run(&r).unwrap_or_else(|e| err(&e)),
         "" => return err("cmd: missing"),
         _ => {}
     }
@@ -314,7 +358,7 @@ pub fn handle(input: &str) -> String {
             "place" | "sequence" | "ports" => {
                 let g = s.run.graph.clone();
                 let mut start = s.run.start;
-                let mut treasure = s.run.treasure;
+                let mut treasure = s.run.initial_treasure;
                 if let Some(v) = &r.start {
                     match vertex(&g, v, "start") {
                         Ok(v) => start = v,
@@ -340,7 +384,7 @@ pub fn handle(input: &str) -> String {
                     s.portseed = ps;
                     graph = graph::shuffle_ports(&s.base, ps);
                 }
-                s.run = Run::new(graph, start, treasure, kind, seed);
+                s.run = Run::with_motion(graph, start, treasure, kind, seed, r.motion(s.run.motion));
                 snapshot(s, r.portseed.is_some(), r.svg)
             }
             other => err(&format!("unknown cmd {}", other)),
@@ -378,7 +422,7 @@ fn build(r: &Request) -> String {
         Ok(k) => k,
         Err(e) => return err(&e),
     };
-    let run = Run::new(g, start, treasure, seq, r.seed.unwrap_or(1));
+    let run = Run::with_motion(g, start, treasure, seq, r.seed.unwrap_or(1), r.motion(TreasureMotion::default()));
     let session = Session { kind: kind.to_string(), base, portseed, run };
     let out = snapshot(&session, true, r.svg);
     SESSION.with(|c| *c.borrow_mut() = Some(session));

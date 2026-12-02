@@ -67,11 +67,16 @@ impl Row {
     pub fn present(&self, c: u8) -> bool {
         self.cnt[c as usize] > 0
     }
-    /// `own.c0c1...c(k-1)`, one hexadecimal digit per colour count.
+    /// `own.c0c1...c(k-1)` for small counts, or `own.[c0,c1,...]`
+    /// in decimal when a count exceeds one hexadecimal digit.
     pub fn text(&self, k: u8) -> String {
+        let counts = &self.cnt[..k as usize];
+        if counts.iter().any(|&count| count > 15) {
+            return format!("{}.{}", self.own, list(counts));
+        }
         let mut s = format!("{}.", self.own);
         for c in 0..k as usize {
-            s.push(std::char::from_digit(self.cnt[c] as u32, 16).unwrap_or('f'));
+            s.push(std::char::from_digit(self.cnt[c] as u32, 16).unwrap());
         }
         s
     }
@@ -79,6 +84,15 @@ impl Row {
         let (own, bag) = s.split_once('.')?;
         let own: u8 = own.trim().parse().ok()?;
         let mut cnt = [0u8; MAXK];
+        if let Some(bag) = bag.trim().strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+            for (c, count) in bag.split(',').enumerate() {
+                *cnt.get_mut(c)? = count.trim().parse().ok()?;
+            }
+            if cnt.iter().map(|&count| u16::from(count)).sum::<u16>() > 255 {
+                return None;
+            }
+            return Some(Row { own, cnt });
+        }
         for (c, ch) in bag.trim().chars().enumerate() {
             if c >= MAXK {
                 return None;
@@ -132,12 +146,19 @@ pub struct Graph {
     pub n: u8,
     pub s: u8,
     pub adj: Vec<u32>,
+    pub rev: Vec<u32>,
     pub edges: Vec<(u8, u8)>,
+    pub directed: bool,
 }
 
 impl Graph {
-    /// `n s u-v,u-v,...`
+    /// `n s u-v,u-v,...` (undirected by default; see `parse_with` for directed graphs)
     pub fn parse(line: &str) -> Result<Graph, String> {
+        Graph::parse_with(line, None)
+    }
+    /// `n s u-v,u->v,...`; when `directed_opt == Some(true)` or any `u->v` edge appears,
+    /// directed edges are traversed only along their orientation.
+    pub fn parse_with(line: &str, directed_opt: Option<bool>) -> Result<Graph, String> {
         let mut it = line.split_whitespace();
         let n: u8 = it.next().ok_or("graph: missing n")?.parse().map_err(|_| "graph: bad n")?;
         let s: u8 = it.next().ok_or("graph: missing start")?.parse().map_err(|_| "graph: bad start")?;
@@ -148,18 +169,38 @@ impl Graph {
             return Err("graph: the start is not a vertex".into());
         }
         let mut adj = vec![0u32; n as usize];
+        let mut rev = vec![0u32; n as usize];
         let mut edges = Vec::new();
+        let mut saw_arrow = false;
         if let Some(es) = it.next() {
             for e in es.split(',').filter(|e| !e.trim().is_empty()) {
-                let (u, v) = e.split_once('-').ok_or_else(|| format!("graph: bad edge {}", e))?;
-                let u: u8 = u.trim().parse().map_err(|_| format!("graph: bad edge {}", e))?;
-                let v: u8 = v.trim().parse().map_err(|_| format!("graph: bad edge {}", e))?;
+                let (u_str, v_str, is_dir) = if let Some((u, v)) = e.split_once("->") {
+                    if directed_opt == Some(false) {
+                        return Err("graph: directed edge -> requires directed 1".into());
+                    }
+                    saw_arrow = true;
+                    (u, v, true)
+                } else if let Some((u, v)) = e.split_once('-') {
+                    (u, v, false)
+                } else {
+                    return Err(format!("graph: bad edge {}", e));
+                };
+                let u: u8 = u_str.trim().parse().map_err(|_| format!("graph: bad edge {}", e))?;
+                let v: u8 = v_str.trim().parse().map_err(|_| format!("graph: bad edge {}", e))?;
                 if u >= n || v >= n || u == v {
                     return Err(format!("graph: bad edge {}", e));
                 }
-                if adj[u as usize] >> v & 1 == 0 {
+                if is_dir {
+                    if adj[u as usize] >> v & 1 == 0 {
+                        adj[u as usize] |= 1 << v;
+                        rev[v as usize] |= 1 << u;
+                        edges.push((u, v));
+                    }
+                } else if adj[u as usize] >> v & 1 == 0 || adj[v as usize] >> u & 1 == 0 {
                     adj[u as usize] |= 1 << v;
                     adj[v as usize] |= 1 << u;
+                    rev[v as usize] |= 1 << u;
+                    rev[u as usize] |= 1 << v;
                     edges.push((u.min(v), u.max(v)));
                 }
             }
@@ -167,7 +208,8 @@ impl Graph {
         if it.next().is_some() {
             return Err("graph: unexpected text after the edge list (edges are `u-v` separated by commas, without spaces)".into());
         }
-        let g = Graph { n, s, adj, edges };
+        let directed = directed_opt.unwrap_or(false) || saw_arrow;
+        let g = Graph { n, s, adj, rev, edges, directed };
         if !g.is_connected() {
             return Err("graph: not connected".into());
         }
@@ -178,6 +220,18 @@ impl Graph {
     }
     pub fn neighbours(&self, v: u8) -> impl Iterator<Item = u8> + '_ {
         let mut m = self.adj[v as usize];
+        std::iter::from_fn(move || {
+            if m == 0 {
+                None
+            } else {
+                let b = m.trailing_zeros() as u8;
+                m &= m - 1;
+                Some(b)
+            }
+        })
+    }
+    pub fn in_neighbours(&self, v: u8) -> impl Iterator<Item = u8> + '_ {
+        let mut m = self.rev[v as usize];
         std::iter::from_fn(move || {
             if m == 0 {
                 None
@@ -207,7 +261,7 @@ impl Graph {
             while m != 0 {
                 let v = m.trailing_zeros() as usize;
                 m &= m - 1;
-                next |= self.adj[v] & !seen;
+                next |= (self.adj[v] | self.rev[v]) & !seen;
             }
             seen |= next;
             frontier = next;
@@ -915,20 +969,31 @@ fn successors(g: &Graph, p: &Pos, a: Action, terminating: bool) -> Vec<(Option<u
 /// the fully visited positions, and either the adversary's longest
 /// obstruction (the rule explores) or a trapping play (it fails).
 pub fn exact_game(g: &Graph, rule: &Rule, cap: usize) -> Outcome {
+    exact_game_with(g, rule, cap, (), |_, row, _| rule.action(row), |_, _, _| ()).0
+}
+
+fn exact_game_with<B: Clone + Eq + std::hash::Hash>(
+    g: &Graph,
+    rule: &Rule,
+    cap: usize,
+    initial_board: B,
+    action: impl Fn(u8, &Row, &B) -> Option<Action>,
+    updated: impl Fn(u8, &Row, &B) -> B,
+) -> (Outcome, Option<B>) {
     let full = g.full();
-    let root = Pos { chi: 0, cur: g.s, vis: 1 << g.s, term: false };
-    let mut states = vec![root];
-    let mut index: Map<Pos, u32> = Map::default();
+    let root = (Pos { chi: 0, cur: g.s, vis: 1 << g.s, term: false }, initial_board);
+    let mut states = vec![root.clone()];
+    let mut index: Map<(Pos, B), u32> = Map::default();
     index.insert(root, 0);
     let mut parent: Vec<u32> = vec![0];
     let mut succ_start: Vec<u32> = vec![0];
     let mut succ: Vec<u32> = Vec::new();
     let mut i = 0usize;
     while i < states.len() {
-        let p = states[i];
-        if !rule.over(g, &p) {
+        let (p, board) = &states[i];
+        if !rule.over(g, p) {
             let row = row_at(g, p.chi, p.cur);
-            let act = match rule.action(&row) {
+            let act = match action(p.cur, &row, board) {
                 Some(a) => a,
                 None => {
                     // the path from the root to this position, as a trace
@@ -941,25 +1006,27 @@ pub fn exact_game(g: &Graph, rule: &Rule, cap: usize) -> Outcome {
                     chain.reverse();
                     let mut steps = Vec::new();
                     for w in 0..chain.len() - 1 {
-                        let q = states[chain[w] as usize];
+                        let (q, board) = &states[chain[w] as usize];
                         let r = row_at(g, q.chi, q.cur);
-                        let a = rule.action(&r).unwrap_or(Action { paint: q.cur, target: STAY });
-                        let nxt = states[chain[w + 1] as usize];
+                        let a = action(q.cur, &r, board).expect("a transition exists on this path");
+                        let nxt = states[chain[w + 1] as usize].0;
                         let next = if nxt.cur != q.cur || nxt.vis != q.vis { Some(nxt.cur) } else { None };
                         steps.push(Step { cur: q.cur, row: r, act: a, options: options(g, q.chi, q.cur, a.target), next });
                     }
-                    return Outcome::Undefined { row, path: Trace { steps, repeat_at: None, unvisited: full & !p.vis, stopped_at: None } };
+                    return (Outcome::Undefined { row, path: Trace { steps, repeat_at: None, unvisited: full & !p.vis, stopped_at: None } }, Some(board.clone()));
                 }
             };
-            for (_, q) in successors(g, &p, act, rule.terminating) {
+            let next_board = updated(p.cur, &row, board);
+            for (_, q) in successors(g, p, act, rule.terminating) {
+                let q = (q, next_board.clone());
                 let j = match index.get(&q) {
                     Some(&j) => j,
                     None => {
                         if states.len() >= cap {
-                            return Outcome::Overflow { positions: states.len() };
+                            return (Outcome::Overflow { positions: states.len() }, None);
                         }
                         let j = states.len() as u32;
-                        states.push(q);
+                        states.push(q.clone());
                         parent.push(i as u32);
                         index.insert(q, j);
                         j
@@ -993,7 +1060,7 @@ pub fn exact_game(g: &Graph, rule: &Rule, cap: usize) -> Outcome {
     let mut rank = vec![0u32; n];
     let mut queue: Vec<u32> = Vec::new();
     for p in 0..n {
-        if rule.won(g, &states[p]) {
+        if rule.won(g, &states[p].0) {
             win[p] = true;
             queue.push(p as u32);
         }
@@ -1014,23 +1081,24 @@ pub fn exact_game(g: &Graph, rule: &Rule, cap: usize) -> Outcome {
             }
         }
     }
-    let step_of = |p: &Pos, chosen: Option<u8>| -> Step {
-        let row = row_at(g, p.chi, p.cur);
-        let act = rule.action(&row).unwrap();
+    let step_of = |p: &Pos, row: Row, act: Action, chosen: Option<u8>| -> Step {
         Step { cur: p.cur, row, act, options: options(g, p.chi, p.cur, act.target), next: chosen }
     };
     if win[0] {
         let mut steps = Vec::new();
         let mut at = 0u32;
-        while !rule.over(g, &states[at as usize]) {
-            let p = states[at as usize];
-            let act = rule.action(&row_at(g, p.chi, p.cur)).unwrap();
-            let (u, j) = successors(g, &p, act, rule.terminating).into_iter().map(|(u, q)| (u, index[&q])).max_by_key(|&(_, j)| rank[j as usize]).unwrap();
-            steps.push(step_of(&p, u));
+        while !rule.over(g, &states[at as usize].0) {
+            let (p, board) = &states[at as usize];
+            let row = row_at(g, p.chi, p.cur);
+            let act = action(p.cur, &row, board).unwrap();
+            let next_board = updated(p.cur, &row, board);
+            let (u, j) = successors(g, p, act, rule.terminating).into_iter().map(|(u, q)| (u, index[&(q, next_board.clone())])).max_by_key(|&(_, j)| rank[j as usize]).unwrap();
+            steps.push(step_of(p, row, act, u));
             at = j;
         }
-        let stopped_at = if rule.terminating { Some(states[at as usize].cur) } else { None };
-        return Outcome::Explores { positions: n, trace: Trace { steps, repeat_at: None, unvisited: 0, stopped_at } };
+        let (end, board) = &states[at as usize];
+        let stopped_at = if rule.terminating { Some(end.cur) } else { None };
+        return (Outcome::Explores { positions: n, trace: Trace { steps, repeat_at: None, unvisited: 0, stopped_at } }, Some(board.clone()));
     }
     let mut steps = Vec::new();
     let mut seen: Map<u32, usize> = Map::default();
@@ -1040,33 +1108,35 @@ pub fn exact_game(g: &Graph, rule: &Rule, cap: usize) -> Outcome {
             break Some(s);
         }
         seen.insert(at, steps.len());
-        let p = states[at as usize];
+        let (p, board) = &states[at as usize];
         if p.term {
             break None; // the agent stopped where it should not have
         }
-        let act = rule.action(&row_at(g, p.chi, p.cur)).unwrap();
+        let row = row_at(g, p.chi, p.cur);
+        let act = action(p.cur, &row, board).unwrap();
+        let next_board = updated(p.cur, &row, board);
         let mut choice: Option<(Option<u8>, u32)> = None;
-        for (u, q) in successors(g, &p, act, rule.terminating) {
-            let j = index[&q];
+        for (u, q) in successors(g, p, act, rule.terminating) {
+            let j = index[&(q, next_board.clone())];
             if win[j as usize] {
                 continue;
             }
             let better = match choice {
                 None => true,
-                Some((_, cj)) => q.vis != p.vis && states[cj as usize].vis == p.vis,
+                Some((_, cj)) => q.vis != p.vis && states[cj as usize].0.vis == p.vis,
             };
             if better {
                 choice = Some((u, j));
             }
         }
         let (u, j) = choice.expect("a losing position has a losing successor");
-        steps.push(step_of(&p, u));
+        steps.push(step_of(p, row, act, u));
         at = j;
     };
-    let end = states[at as usize];
+    let (end, board) = &states[at as usize];
     let unvisited = full & !end.vis;
     let stopped_at = if end.term { Some(end.cur) } else { None };
-    Outcome::Fails { positions: n, method: "exact game".into(), trace: Trace { steps, repeat_at, unvisited, stopped_at } }
+    (Outcome::Fails { positions: n, method: "exact game".into(), trace: Trace { steps, repeat_at, unvisited, stopped_at } }, Some(board.clone()))
 }
 
 fn frontier_distances(g: &Graph, vis: u32) -> Vec<u32> {
@@ -1083,7 +1153,7 @@ fn frontier_distances(g: &Graph, vis: u32) -> Vec<u32> {
     while h < queue.len() {
         let v = queue[h];
         h += 1;
-        for u in g.neighbours(v as u8) {
+        for u in g.in_neighbours(v as u8) {
             if d[u as usize] == u32::MAX {
                 d[u as usize] = d[v] + 1;
                 queue.push(u as usize);
@@ -1276,10 +1346,139 @@ fn fail_reason(t: &Trace) -> &'static str {
 fn indicators(t: &Trace, start: u8) -> String {
     format!("{{\"visited_all\":{},\"stopped\":{},\"stopped_at_start\":{}}}", t.unvisited == 0, t.stopped_at.is_some(), t.stopped_at == Some(start))
 }
+// ------------------------------------------------------------------ whiteboard, timing & faults
+#[derive(Clone, Debug, Default)]
+pub struct WhiteboardConfig {
+    pub bits: u8,
+    pub writes: Map<Row, u16>,
+    guarded: Map<(Row, u16), (Action, Option<u16>)>,
+}
+
+impl WhiteboardConfig {
+    pub fn enabled(&self) -> bool {
+        self.bits > 0
+    }
+    pub fn mask(&self) -> u16 {
+        if self.bits == 0 {
+            0
+        } else if self.bits >= 16 {
+            u16::MAX
+        } else {
+            ((1u32 << self.bits) - 1) as u16
+        }
+    }
+    fn answer(&self, rule: &Rule, row: &Row, value: u16) -> Answer {
+        match self.guarded.get(&(*row, value)) {
+            Some(&(action, _)) => Answer::Table(action),
+            None => rule.answer(row),
+        }
+    }
+
+    /// Next bounded whiteboard value at `cur` when executing an action for `row`.
+    /// Explicit table write `@w` sets `w & mask`; otherwise saturating visit increment `(old + 1).min(mask)`.
+    pub fn update(&self, cur_val: u16, row: &Row) -> u16 {
+        if self.bits == 0 {
+            return 0;
+        }
+        let max_v = self.mask();
+        let write = match self.guarded.get(&(*row, cur_val)) {
+            Some(&(_, write)) => write,
+            None => self.writes.get(row).copied(),
+        };
+        match write {
+            Some(w) => w & max_v,
+            None => cur_val.saturating_add(1).min(max_v),
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Timing {
+    Sync,
+    Async,
+}
+
+impl Timing {
+    pub fn parse(s: &str) -> Option<Timing> {
+        match s {
+            "sync" => Some(Timing::Sync),
+            "async" => Some(Timing::Async),
+            _ => None,
+        }
+    }
+    pub fn name(self) -> &'static str {
+        match self {
+            Timing::Sync => "sync",
+            Timing::Async => "async",
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FaultModel {
+    None,
+    Crash { agent: u8, step: u64 },
+    Byzantine { agent: u8, seed: u64 },
+}
+
+impl FaultModel {
+    pub fn parse(s: &str) -> Result<FaultModel, String> {
+        let s = s.trim();
+        if s.is_empty() || s == "none" {
+            return Ok(FaultModel::None);
+        }
+        let parts: Vec<&str> = s.split(':').collect();
+        match parts.as_slice() {
+            ["crash", a, step] => {
+                let agent: u8 = a.parse().map_err(|_| format!("faults: bad agent in {}", s))?;
+                if agent > 1 {
+                    return Err(format!("faults: agent must be 0 or 1 in {}", s));
+                }
+                let step: u64 = step.parse().map_err(|_| format!("faults: bad step in {}", s))?;
+                Ok(FaultModel::Crash { agent, step })
+            }
+            ["byzantine", a, seed] => {
+                let agent: u8 = a.parse().map_err(|_| format!("faults: bad agent in {}", s))?;
+                if agent > 1 {
+                    return Err(format!("faults: agent must be 0 or 1 in {}", s));
+                }
+                let seed: u64 = seed.parse().map_err(|_| format!("faults: bad seed in {}", s))?;
+                Ok(FaultModel::Byzantine { agent, seed })
+            }
+            _ => Err(format!("faults: expected none, crash:<agent>:<step>, or byzantine:<agent>:<seed>, got {}", s)),
+        }
+    }
+}
+
+/// Track the board in the exact game's position identity so repeated states
+/// and counterexamples include any changes to a vertex's memory.
+fn exact_game_wb(g: &Graph, rule: &Rule, wb: &WhiteboardConfig, cap: usize) -> (Outcome, Option<Vec<u16>>) {
+    exact_game_with(
+        g, rule, cap, vec![0; g.n as usize],
+        |v, row, board| match wb.answer(rule, row, board[v as usize]) {
+            Answer::Table(a) | Answer::Default(a) => Some(a),
+            Answer::Undefined => None,
+        },
+        |v, row, board| {
+            let mut next = board.clone();
+            next[v as usize] = wb.update(next[v as usize], row);
+            next
+        },
+    )
+}
+
 /// `paper`: the outcome is for the paper's model, which adds `model`, and for a trace also
 /// `indicators` and (for a failure) `reason`.
-fn outcome_json(o: &Outcome, k: u8, paper: bool, start: u8) -> String {
+fn outcome_json_meta(o: &Outcome, k: u8, paper: bool, start: u8, directed: bool, wb_meta: Option<(u8, u16, Option<&[u16]>)>) -> String {
     let model = format!("\"model\":\"{}\"", if paper { "paper" } else { "classic" });
+    let dir_str = if directed { ",\"directed\":true" } else { "" };
+    let wb_str = match wb_meta {
+        Some((bits, max_v, vals)) => {
+            let values = vals.map_or(String::new(), |v| format!(",\"values\":[{}]", v.iter().map(u16::to_string).collect::<Vec<_>>().join(",")));
+            format!(",\"whiteboard\":{{\"bits\":{},\"max\":{}{}}}", bits, max_v, values)
+        }
+        None => String::new(),
+    };
     let extra = |t: &Trace, fails: bool| -> String {
         if !paper {
             return String::new();
@@ -1288,12 +1487,12 @@ fn outcome_json(o: &Outcome, k: u8, paper: bool, start: u8) -> String {
         format!(",\"indicators\":{}{}", indicators(t, start), reason)
     };
     match o {
-        Outcome::Explores { positions, trace } => format!("{{\"status\":\"explores\",{},\"positions\":{}{},\"trace\":{}}}", model, positions, extra(trace, false), trace_json(trace, k)),
-        Outcome::Fails { positions, method, trace } => format!("{{\"status\":\"fails\",{},\"positions\":{},\"method\":{}{},\"trace\":{}}}", model, positions, js(method), extra(trace, true), trace_json(trace, k)),
-        Outcome::Undefined { row, path } => format!("{{\"status\":\"undefined\",{},\"row\":{},\"path\":{}}}", model, js(&row.text(k)), trace_json(path, k)),
-        Outcome::Overflow { positions } => format!("{{\"status\":\"overflow\",{},\"positions\":{}}}", model, positions),
-        Outcome::Unrefuted { walks } => format!("{{\"status\":\"unrefuted\",{},\"walks\":{}}}", model, walks),
-        Outcome::Unfinished { trace } => format!("{{\"status\":\"unfinished\",{},\"trace\":{}}}", model, trace_json(trace, k)),
+        Outcome::Explores { positions, trace } => format!("{{\"status\":\"explores\",{}{},\"positions\":{}{}{},\"trace\":{}}}", model, dir_str, positions, extra(trace, false), wb_str, trace_json(trace, k)),
+        Outcome::Fails { positions, method, trace } => format!("{{\"status\":\"fails\",{}{},\"positions\":{},\"method\":{}{}{},\"trace\":{}}}", model, dir_str, positions, js(method), extra(trace, true), wb_str, trace_json(trace, k)),
+        Outcome::Undefined { row, path } => format!("{{\"status\":\"undefined\",{}{},\"row\":{}{},\"path\":{}}}", model, dir_str, js(&row.text(k)), wb_str, trace_json(path, k)),
+        Outcome::Overflow { positions } => format!("{{\"status\":\"overflow\",{}{},\"positions\":{}{}}}", model, dir_str, positions, wb_str),
+        Outcome::Unrefuted { walks } => format!("{{\"status\":\"unrefuted\",{}{},\"walks\":{}{}}}", model, dir_str, walks, wb_str),
+        Outcome::Unfinished { trace } => format!("{{\"status\":\"unfinished\",{}{}{},\"trace\":{}}}", model, dir_str, wb_str, trace_json(trace, k)),
     }
 }
 fn err(msg: &str) -> String {
@@ -1302,17 +1501,23 @@ fn err(msg: &str) -> String {
 
 // ------------------------------------------------------------------ the request protocol
 /// Lines of `key value`.  Keys: `cmd` (`step`, `exact`, `walks`, `play`, `answer`),
-/// `k`, `graph` (`n s u-v,...`), `default` (a formula name), `cap`, `walks`,
-/// `budget`, `colours` (space-separated, for `step`), `cur`, `vis`
-/// (space-separated visited vertices), `row` (for `answer`), `model`
+/// `k`, `graph` (`n s u-v,...` or `n s u->v,...`), `directed` (`0` or `1`),
+/// `default` (a formula name), `cap`, `walks`, `budget`, `colours` (space-separated, for `step`),
+/// `cur`, `vis` (space-separated visited vertices), `row` (for `answer`), `model`
 /// (`classic` or `paper`; default `classic`, or `paper` when the default rule
-/// is one of the papers' algorithms: `agen6`, `atc3`, `ac4`, `aus5`); the block
-/// between a line `table` and a line `end` lists `row action` pairs.
+/// is one of the papers' algorithms: `agen6`, `atc3`, `ac4`, `aus5`),
+/// `timing` (`sync` or `async`, for 2 agents), `faults` (`none`, `crash:<agent>:<step>`, `byzantine:<agent>:<seed>`),
+/// `whiteboard` (`0..16` bits per node), `wb` (space-separated initial whiteboard values for `step`);
+/// the block between a line `table` and a line `end` lists `row[@read] action[@write]` pairs.
 struct Request {
     cmd: String,
     k: u8,
-    graph: Option<Result<Graph, String>>,
+    graph_raw: Option<String>,
+    directed: Option<bool>,
+    bad_directed: Option<String>,
     table: Map<Row, Action>,
+    wb_writes: Map<Row, u16>,
+    wb_guarded: Map<(Row, u16), (Action, Option<u16>)>,
     bad_rows: Vec<String>,
     default: Option<Formula>,
     bad_default: Option<String>,
@@ -1333,10 +1538,71 @@ struct Request {
     /// two agents: the second agent's vertex, and one stopped flag per agent
     cur2: Option<u8>,
     term: Vec<u8>,
+    /// two agents: optional timing (`sync` | `async`) and fault model
+    timing: Option<Timing>,
+    bad_timing: Option<String>,
+    faults: Option<FaultModel>,
+    bad_faults: Option<String>,
+    /// bounded per-node whiteboard bits (0 = disabled, 1..=16)
+    whiteboard: u8,
+    bad_whiteboard: Option<String>,
+    wb: Vec<u16>,
+    bad_wb: bool,
+}
+
+fn parse_table_row(text: &str) -> Option<(Row, Option<u16>)> {
+    match text.split_once('@') {
+        Some((row, value)) => Some((Row::parse(row)?, Some(value.parse().ok()?))),
+        None => Some((Row::parse(text)?, None)),
+    }
+}
+
+fn parse_table_action(s: &str) -> Option<(Action, Option<u16>)> {
+    if let Some((act_s, wb_s)) = s.split_once('@') {
+        let act = Action::parse(act_s)?;
+        let wb: u16 = wb_s.trim().parse().ok()?;
+        Some((act, Some(wb)))
+    } else {
+        Some((Action::parse(s)?, None))
+    }
 }
 
 fn parse_request(input: &str) -> Request {
-    let mut r = Request { cmd: String::new(), k: 5, graph: None, table: Map::default(), bad_rows: Vec::new(), default: None, bad_default: None, cap: 1_000_000, walks: 64, budget: 200_000, colours: Vec::new(), cur: None, vis: Vec::new(), row: None, model: String::new(), prefer: Vec::new(), bad_prefer: Vec::new(), agents: Some(1), default_raw: String::new(), cur2: None, term: Vec::new() };
+    let mut r = Request {
+        cmd: String::new(),
+        k: 5,
+        graph_raw: None,
+        directed: None,
+        bad_directed: None,
+        table: Map::default(),
+        wb_writes: Map::default(),
+        wb_guarded: Map::default(),
+        bad_rows: Vec::new(),
+        default: None,
+        bad_default: None,
+        cap: 1_000_000,
+        walks: 64,
+        budget: 200_000,
+        colours: Vec::new(),
+        cur: None,
+        vis: Vec::new(),
+        row: None,
+        model: String::new(),
+        prefer: Vec::new(),
+        bad_prefer: Vec::new(),
+        agents: Some(1),
+        default_raw: String::new(),
+        cur2: None,
+        term: Vec::new(),
+        timing: None,
+        bad_timing: None,
+        faults: None,
+        bad_faults: None,
+        whiteboard: 0,
+        bad_whiteboard: None,
+        wb: Vec::new(),
+        bad_wb: false,
+    };
     let mut in_table = false;
     for line in input.lines() {
         let line = line.trim();
@@ -1348,12 +1614,20 @@ fn parse_request(input: &str) -> Request {
                 in_table = false;
                 continue;
             }
-            // exactly two tokens, `own.bag paint>target`: a third would be dropped without a word
+            // exactly two tokens, `own.bag paint>target[@w]`: a third would be dropped without a word
             let mut it = line.split_whitespace();
             let (row, act, extra) = (it.next(), it.next(), it.next());
-            match (row.and_then(Row::parse), act.and_then(Action::parse), extra) {
-                (Some(row), Some(act), None) => {
+            match (row.and_then(parse_table_row), act.and_then(parse_table_action), extra) {
+                (Some((row, Some(value))), Some(act), None) => {
+                    r.wb_guarded.insert((row, value), act);
+                }
+                (Some((row, None)), Some((act, wb_val)), None) => {
                     r.table.insert(row, act);
+                    if let Some(w) = wb_val {
+                        r.wb_writes.insert(row, w);
+                    } else {
+                        r.wb_writes.remove(&row);
+                    }
                 }
                 _ => r.bad_rows.push(line.to_string()),
             }
@@ -1366,10 +1640,31 @@ fn parse_request(input: &str) -> Request {
         match key {
             "cmd" => r.cmd = val.to_string(),
             "k" => r.k = val.parse().unwrap_or(5),
-            "graph" => r.graph = Some(Graph::parse(val)),
+            "graph" => r.graph_raw = Some(val.to_string()),
+            "directed" => match val {
+                "1" | "true" => r.directed = Some(true),
+                "0" | "false" => r.directed = Some(false),
+                _ => r.bad_directed = Some(val.to_string()),
+            },
             "agents" => r.agents = val.parse::<u8>().ok().filter(|&a| a == 1 || a == 2),
             "cur2" => r.cur2 = val.parse().ok(),
             "term" => r.term = val.split_whitespace().filter_map(|x| x.parse().ok()).collect(),
+            "timing" => match Timing::parse(val) {
+                Some(t) => r.timing = Some(t),
+                None => r.bad_timing = Some(val.to_string()),
+            },
+            "faults" => match FaultModel::parse(val) {
+                Ok(f) => r.faults = Some(f),
+                Err(e) => r.bad_faults = Some(e),
+            },
+            "whiteboard" => match val.parse::<u8>() {
+                Ok(b) if b <= 16 => r.whiteboard = b,
+                _ => r.bad_whiteboard = Some(val.to_string()),
+            },
+            "wb" => match val.split_whitespace().map(str::parse).collect() {
+                Ok(board) => r.wb = board,
+                Err(_) => r.bad_wb = true,
+            },
             "default" => {
                 r.default_raw = val.to_string();
                 if val.is_empty() || val == "none" {
@@ -1424,10 +1719,28 @@ pub fn handle(input: &str) -> String {
     if !(2..=MAXK as u8).contains(&r.k) {
         return err(&format!("k must be between 2 and {}", MAXK));
     }
+    if let Some(bad) = &r.bad_directed {
+        return err(&format!("directed must be 0 or 1, got {}", bad));
+    }
+    if let Some(bad) = &r.bad_timing {
+        return err(&format!("timing must be sync or async, got {}", bad));
+    }
+    if let Some(bad) = &r.bad_faults {
+        return err(bad);
+    }
+    if let Some(bad) = &r.bad_whiteboard {
+        return err(&format!("whiteboard must be between 0 and 16 bits, got {}", bad));
+    }
+    if r.bad_wb {
+        return err("wb: expected space-separated nonnegative whiteboard values");
+    }
     match r.agents {
         None => return err("agents must be 1 or 2"),
         Some(2) => return two::handle(&r),
         _ => {}
+    }
+    if r.timing.is_some() || matches!(r.faults, Some(FaultModel::Crash { .. } | FaultModel::Byzantine { .. })) {
+        return err("timing and faults are for two-agent runs (add agents 2)");
     }
     if let Some(bad) = &r.bad_default {
         return err(&format!("unknown default rule {}", bad));
@@ -1443,12 +1756,26 @@ pub fn handle(input: &str) -> String {
     if let Some(tok) = r.bad_prefer.first() {
         return err(&format!("prefer: {} is not a vertex number", tok));
     }
-    for (row, act) in &r.table {
+    for (row, act) in r.table.iter().chain(r.wb_guarded.iter().map(|((row, _), (act, _))| (row, act))) {
         if row.own >= r.k || act.paint >= r.k || (act.target != STAY && act.target != STOP && act.target >= r.k) || row.cnt[r.k as usize..].iter().any(|&c| c > 0) {
             return err(&format!("table entry {} {} uses a colour outside 0..{}", row.text(r.k), act.text(), r.k - 1));
         }
     }
-    let table_can_stop = r.table.values().any(|a| a.target == STOP);
+    let wb_cfg = WhiteboardConfig { bits: r.whiteboard, writes: r.wb_writes, guarded: r.wb_guarded };
+    if (!wb_cfg.writes.is_empty() || !wb_cfg.guarded.is_empty()) && !wb_cfg.enabled() {
+        return err("table whiteboard read/write requires whiteboard <bits> (1..16)");
+    }
+    for (&row, &w) in &wb_cfg.writes {
+        if w > wb_cfg.mask() {
+            return err(&format!("table whiteboard write @{} on {} exceeds {}-bit limit (0..{})", w, row.text(r.k), wb_cfg.bits, wb_cfg.mask()));
+        }
+    }
+    for (&(row, value), &(_, write)) in &wb_cfg.guarded {
+        if value > wb_cfg.mask() || write.is_some_and(|w| w > wb_cfg.mask()) {
+            return err(&format!("table whiteboard read/write on {} exceeds {}-bit limit (0..{})", row.text(r.k), wb_cfg.bits, wb_cfg.mask()));
+        }
+    }
+    let table_can_stop = r.table.values().chain(wb_cfg.guarded.values().map(|(act, _)| act)).any(|a| a.target == STOP);
     let terminating = match resolve_model(&r.model, &r.default, table_can_stop) {
         Ok(t) => t,
         Err(e) => return err(&e),
@@ -1456,17 +1783,46 @@ pub fn handle(input: &str) -> String {
     let rule = Rule { k: r.k, table: r.table, default: r.default, terminating };
     if r.cmd == "answer" {
         // the rule's answer on one row, for the rule editor
-        let Some(text) = r.row.as_deref().and_then(Row::parse) else { return err("row: expected own.bag") };
-        return match rule.answer(&text) {
+        let Some((text, value)) = r.row.as_deref().and_then(parse_table_row) else { return err("row: expected own.bag") };
+        if value.is_some_and(|v| !wb_cfg.enabled() || v > wb_cfg.mask()) {
+            return err("row: whiteboard value outside the enabled range");
+        }
+        return match wb_cfg.answer(&rule, &text, value.unwrap_or(0)) {
             Answer::Table(a) => format!("{{\"status\":\"ok\",\"defined\":true,\"source\":\"table\",\"paint\":{},\"target\":{}}}", a.paint, target_json(a.target)),
             Answer::Default(a) => format!("{{\"status\":\"ok\",\"defined\":true,\"source\":\"default\",\"paint\":{},\"target\":{}{}}}", a.paint, target_json(a.target), rule_json(rule.rule_number(&text))),
             Answer::Undefined => "{\"status\":\"ok\",\"defined\":false}".to_string(),
         };
     }
-    let g = match r.graph {
-        Some(Ok(g)) => g,
-        Some(Err(e)) => return err(&e),
-        None => return err("graph: missing"),
+    let Some(graph_raw) = r.graph_raw.as_deref() else {
+        return err("graph: missing");
+    };
+    // Detect large graphs (n > MAXN) for play and walks modes.
+    let parsed_n = graph_raw.split_whitespace().next().and_then(|t| t.parse::<usize>().ok());
+    if let Some(n) = parsed_n {
+        if n > MAXN {
+            if r.cmd == "play" || r.cmd == "walks" {
+                let lg = match large::LargeGraph::parse(graph_raw, r.directed) {
+                    Ok(g) => g,
+                    Err(e) => return err(&e),
+                };
+                if r.cmd == "play" {
+                    if let Some(&bad) = r.prefer.iter().find(|&&v| (v as usize) >= lg.n) {
+                        return err(&format!("prefer: vertex {} is not in the graph (0..{})", bad, lg.n - 1));
+                    }
+                    let out = large::play_large(&lg, &rule, &wb_cfg, &r.prefer, r.budget.clamp(10, 5_000_000));
+                    return large::outcome_json_large(&out, r.k, rule.terminating, &lg, &wb_cfg);
+                } else {
+                    let out = large::walks_large(&lg, &rule, &wb_cfg, r.walks.min(100_000), r.budget.clamp(10, 5_000_000));
+                    return large::outcome_json_large(&out, r.k, rule.terminating, &lg, &wb_cfg);
+                }
+            } else if r.cmd == "exact" && n <= large::MAX_LARGE_N {
+                return err(&format!("exact search supports at most {} vertices; use play or walks for large graphs (up to {} vertices)", MAXN, large::MAX_LARGE_N));
+            }
+        }
+    }
+    let g = match Graph::parse_with(graph_raw, r.directed) {
+        Ok(g) => g,
+        Err(e) => return err(&e),
     };
     match r.cmd.as_str() {
         "step" => {
@@ -1486,26 +1842,69 @@ pub fn handle(input: &str) -> String {
                 }
             }
             let row = row_at(&g, chi, cur);
-            let (a, source) = match rule.answer(&row) {
+            let cur_wb = r.wb.get(cur as usize).copied().unwrap_or(0);
+            if r.wb.len() > g.n as usize || r.wb.iter().any(|&value| value > wb_cfg.mask()) {
+                return err("wb: expected at most one in-range whiteboard value per vertex");
+            }
+            let (a, source) = match wb_cfg.answer(&rule, &row, cur_wb) {
                 Answer::Table(a) => (a, "table"),
                 Answer::Default(a) => (a, "default"),
                 Answer::Undefined => return format!("{{\"status\":\"ok\",\"row\":{},\"degree\":{},\"defined\":false}}", js(&row.text(r.k)), row.degree()),
             };
             let opts = options(&g, chi, cur, a.target);
             let auto = auto_choice(&g, vis, &opts);
-            format!("{{\"status\":\"ok\",\"row\":{},\"degree\":{},\"defined\":true,\"source\":\"{}\",\"paint\":{},\"target\":{},\"options\":{},\"auto\":{},\"explored\":{}{}}}", js(&row.text(r.k)), row.degree(), source, a.paint, target_json(a.target), list(&opts), auto.map_or("null".to_string(), |u| u.to_string()), vis == g.full(), rule_json(rule.rule_number(&row)))
+            let wb_extra = if wb_cfg.enabled() {
+                let next_wb = wb_cfg.update(cur_wb, &row);
+                format!(",\"whiteboard\":{{\"bits\":{},\"max\":{},\"cur\":{},\"next\":{}}}", wb_cfg.bits, wb_cfg.mask(), cur_wb, next_wb)
+            } else {
+                String::new()
+            };
+            let dir_extra = if g.directed { ",\"directed\":true" } else { "" };
+            format!(
+                "{{\"status\":\"ok\",\"row\":{},\"degree\":{},\"defined\":true,\"source\":\"{}\",\"paint\":{},\"target\":{},\"options\":{},\"auto\":{},\"explored\":{}{}{}{}}}",
+                js(&row.text(r.k)),
+                row.degree(),
+                source,
+                a.paint,
+                target_json(a.target),
+                list(&opts),
+                auto.map_or("null".to_string(), |u| u.to_string()),
+                vis == g.full(),
+                rule_json(if source == "default" { rule.rule_number(&row) } else { None }),
+                dir_extra,
+                wb_extra
+            )
         }
         "exact" => {
             let cap = r.cap.clamp(1_000, 12_000_000);
-            outcome_json(&exact_game(&g, &rule, cap), r.k, rule.terminating, g.s)
+            if wb_cfg.enabled() {
+                let (out, vals) = exact_game_wb(&g, &rule, &wb_cfg, cap);
+                outcome_json_meta(&out, r.k, rule.terminating, g.s, g.directed, Some((wb_cfg.bits, wb_cfg.mask(), vals.as_deref())))
+            } else {
+                outcome_json_meta(&exact_game(&g, &rule, cap), r.k, rule.terminating, g.s, g.directed, None)
+            }
         }
-        "walks" => outcome_json(&walks(&g, &rule, r.walks.min(100_000), r.budget.clamp(10, 5_000_000)), r.k, rule.terminating, g.s),
+        "walks" => {
+            if wb_cfg.enabled() {
+                let lg = large::LargeGraph::parse(graph_raw, r.directed).unwrap();
+                let out = large::walks_large(&lg, &rule, &wb_cfg, r.walks.min(100_000), r.budget.clamp(10, 5_000_000));
+                large::outcome_json_large(&out, r.k, rule.terminating, &lg, &wb_cfg)
+            } else {
+                outcome_json_meta(&walks(&g, &rule, r.walks.min(100_000), r.budget.clamp(10, 5_000_000)), r.k, rule.terminating, g.s, g.directed, None)
+            }
+        }
         "play" => {
             // one execution under an adversary with a stated preference order (`prefer v1 v2 ...`)
             if let Some(&bad) = r.prefer.iter().find(|&&v| v >= g.n) {
                 return err(&format!("prefer: vertex {} is not in the graph (0..{})", bad, g.n - 1));
             }
-            outcome_json(&play(&g, &rule, &r.prefer, r.budget.clamp(10, 5_000_000)), r.k, rule.terminating, g.s)
+            if wb_cfg.enabled() {
+                let lg = large::LargeGraph::parse(graph_raw, r.directed).unwrap();
+                let out = large::play_large(&lg, &rule, &wb_cfg, &r.prefer, r.budget.clamp(10, 5_000_000));
+                large::outcome_json_large(&out, r.k, rule.terminating, &lg, &wb_cfg)
+            } else {
+                outcome_json_meta(&play(&g, &rule, &r.prefer, r.budget.clamp(10, 5_000_000)), r.k, rule.terminating, g.s, g.directed, None)
+            }
         }
         other => err(&format!("unknown cmd {}", other)),
     }
@@ -1548,6 +1947,7 @@ pub unsafe extern "C" fn free_result(ptr: *mut u8) {
 }
 
 mod joint;
+pub mod large;
 #[cfg(test)]
 mod paper_tests;
 mod two;

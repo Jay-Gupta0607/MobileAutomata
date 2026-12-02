@@ -20,6 +20,8 @@ graph
   --graph TEXT        `n s u-v,u-v,...`: n vertices, start s, edges (0-based)
   --graph-file FILE   the same text, read from a file
   --preset NAME       sketch1
+  --directed          directed mode; u->v is one way, u-v stays bidirectional
+                      play and walks accept up to 256 vertices (one agent)
 
 rule
   --rule NAME         default rule: sigma, chasewhite, chase3, eat3, flipsweep4, flipsweep4b, flipsweep5,
@@ -32,7 +34,7 @@ rule
                         a2c5   any graph, TWO agents that take turns, 5 colours (see \"Two agents\" in workbench/README.md)
                         a2c4   TWO agents that act together (communicating), 4 colours (a colleague's eleven-rule sheet; same section)
                         a2c4n  TWO agents that do not communicate: separate rules for Agent 1 and Agent 2, taking turns, 4 colours
-  --table FILE        rows `own.bag paint>target`, one per line; # starts a comment; target is a
+  --table FILE        rows `own.bag[@read] paint>target[@write]`, one per line; # starts a comment; target is a
                       colour, stay or stop.  Rows in the table win over --rule
   --agents N          1 (default) or 2.  Two agents see each other and run the built-in rule a2c5 (5 colours, the
                       default), a2c4 or a2c4n (4 colours), in the paper model; tables, --model classic and the walks command are for one agent.  In the
@@ -41,6 +43,9 @@ rule
   --k N               number of colours, 2 to 6 (default 5; the algorithms of the papers set their own
                       number, which is also the least they accept)
   --model MODEL       classic or paper (default: paper when the rule can stop, else classic)
+  --whiteboard BITS   0 to 16 bits of storage per vertex (default 0)
+  --timing MODE       sync or async, for two-agent exact and play
+  --faults SPEC       none, crash:<agent>:<step> or byzantine:<agent>:<seed> (agents 0 and 1)
 
 search
   --cap N             exact only: most positions to enumerate, 1000 to 12000000 (default 1000000)
@@ -95,6 +100,7 @@ fn preset(name: &str) -> Option<&'static str> {
     }
 }
 
+#[derive(Default)]
 struct Args {
     command: String,
     graph: Option<String>,
@@ -108,13 +114,17 @@ struct Args {
     prefer: Option<String>,
     row: Option<String>,
     agents: Option<String>,
+    directed: bool,
+    timing: Option<String>,
+    faults: Option<String>,
+    whiteboard: Option<String>,
     summary: bool,
     request: bool,
     request_file: Option<String>,
 }
 
 fn parse_args(argv: &[String]) -> Result<Args, String> {
-    let mut a = Args { command: String::new(), graph: None, rule: None, table: None, k: None, model: None, cap: None, walks: None, budget: None, prefer: None, row: None, agents: None, summary: false, request: false, request_file: None };
+    let mut a = Args::default();
     let mut i = 0;
     while i < argv.len() {
         let arg = argv[i].as_str();
@@ -145,6 +155,10 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
             "--prefer" => a.prefer = Some(value(arg)?),
             "--row" => a.row = Some(value(arg)?),
             "--agents" => a.agents = Some(value(arg)?),
+            "--directed" => a.directed = true,
+            "--timing" => a.timing = Some(value(arg)?),
+            "--faults" => a.faults = Some(value(arg)?),
+            "--whiteboard" => a.whiteboard = Some(value(arg)?),
             "--summary" => a.summary = true,
             "--request" => a.request = true,
             "--request-file" => a.request_file = Some(value(arg)?),
@@ -157,7 +171,7 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
     }
     if a.request_file.is_some() {
         // the file is sent as written, so an option that would change the request would be ignored without a word
-        let others = a.graph.is_some() || a.rule.is_some() || a.table.is_some() || a.k.is_some() || a.model.is_some() || a.cap.is_some() || a.walks.is_some() || a.budget.is_some() || a.prefer.is_some() || a.row.is_some() || a.agents.is_some();
+        let others = a.graph.is_some() || a.rule.is_some() || a.table.is_some() || a.k.is_some() || a.model.is_some() || a.cap.is_some() || a.walks.is_some() || a.budget.is_some() || a.prefer.is_some() || a.row.is_some() || a.agents.is_some() || a.directed || a.timing.is_some() || a.faults.is_some() || a.whiteboard.is_some();
         return if a.command.is_empty() && !others { Ok(a) } else { Err("--request-file is used alone: the file holds the whole request (only --summary and --request go with it)".into()) };
     }
     match a.command.as_str() {
@@ -210,6 +224,13 @@ fn build_request(a: &Args) -> Result<String, String> {
         Some(v) => number("--agents", v, 1, 2)?.parse().unwrap(),
         None => 1,
     };
+    only_for(a, "--directed", a.directed, &["exact", "walks", "play"])?;
+    only_for(a, "--whiteboard", a.whiteboard.is_some(), &["exact", "walks", "play", "answer"])?;
+    only_for(a, "--timing", a.timing.is_some(), &["exact", "play"])?;
+    only_for(a, "--faults", a.faults.is_some(), &["exact", "play"])?;
+    if agents == 1 && (a.timing.is_some() || a.faults.is_some()) {
+        return Err("--timing and --faults require --agents 2".into());
+    }
     if agents == 2 {
         if a.table.is_some() {
             return Err("--table is for one agent: two agents run the built-in rule a2c5".into());
@@ -232,6 +253,23 @@ fn build_request(a: &Args) -> Result<String, String> {
         if a.k.is_none() {
             r += if rule == "a2c4" || rule == "a2c4n" { "k 4\n" } else { "k 5\n" };
         }
+    }
+    if a.directed {
+        r += "directed 1\n";
+    }
+    if let Some(t) = &a.timing {
+        if game_wasm::Timing::parse(t).is_none() {
+            return Err("--timing must be sync or async".into());
+        }
+        r += &format!("timing {}\n", t);
+    }
+    if let Some(f) = &a.faults {
+        one_line("--faults", f)?;
+        game_wasm::FaultModel::parse(f)?;
+        r += &format!("faults {}\n", f);
+    }
+    if let Some(w) = &a.whiteboard {
+        r += &format!("whiteboard {}\n", number("--whiteboard", w, 0, 16)?);
     }
     if let Some(k) = &a.k {
         r += &format!("k {}\n", number("--k", k, 2, 6)?);

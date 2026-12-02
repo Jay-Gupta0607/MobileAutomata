@@ -18,9 +18,11 @@ pub mod graph;
 pub mod phi;
 pub mod render;
 pub mod sim;
+mod temporal;
 
 use phi::{Act, Op};
 use sim::{Sim, StepResult, Termination};
+use temporal::Dynamics;
 use std::cell::RefCell;
 use std::fmt::Write;
 
@@ -42,6 +44,10 @@ struct Request {
     gparams: Vec<(String, i64)>,
     edges: String,
     start: Option<i64>,
+    agents: Option<usize>,
+    starts: Option<String>,
+    dynamics: Option<String>,
+    temporal: Vec<String>,
     strategy: Option<String>,
     sparams: Vec<(String, i64)>,
     budget: Option<String>,
@@ -69,6 +75,13 @@ fn parse(input: &str) -> Request {
                 Some(v) => r.start = Some(v),
                 None => r.bad.push(line.to_string()),
             },
+            "agents" => match val.parse() {
+                Ok(k @ 1..=400) => r.agents = Some(k),
+                _ => r.bad.push("agents must be between 1 and 400".into()),
+            },
+            "starts" => r.starts = Some(val.to_string()),
+            "dynamics" => r.dynamics = Some(val.to_string()),
+            "temporal" => r.temporal.push(val.to_string()),
             "strategy" => r.strategy = Some(val.to_string()),
             "budget" => r.budget = Some(val.to_string()),
             "termination" => r.termination = Some(val.to_string()),
@@ -110,7 +123,7 @@ fn parse_termination(s: &str) -> Result<Termination, String> {
 }
 
 /// `start <action> <port>` or `<d> <p> <e|f> <action> <port>`.
-fn apply_set(phi: &mut phi::Phi, line: &str) -> Result<(), String> {
+fn apply_set(phi: &mut phi::Phi, g: &graph::Graph, line: &str) -> Result<(), String> {
     let t: Vec<&str> = line.split_whitespace().collect();
     let bad = || format!("set: expected `start <action> <port>` or `<d> <p> <e|f> <action> <port>`, got `{}`", line);
     let op = |a: &str, p: &str| -> Result<Op, String> {
@@ -126,7 +139,7 @@ fn apply_set(phi: &mut phi::Phi, line: &str) -> Result<(), String> {
                 "e" => false,
                 _ => return Err(bad()),
             };
-            if d == 0 || p >= d {
+            if (d == 0 || p >= d) && !g.incoming_labels().any(|label| label == (d, p)) {
                 return Err(format!("set: port {} is not below degree {}", p, d));
             }
             phi.trans.insert((d, p, full), op(a, port)?);
@@ -192,14 +205,17 @@ fn graph_json(s: &Session) -> String {
     let pos: Vec<String> = s.pos.iter().map(|(x, y)| format!("[{:.1},{:.1}]", x, y)).collect();
     let deg: Vec<String> = g.degrees().iter().map(|d| d.to_string()).collect();
     let warn: Vec<String> = g.port_warnings().iter().map(|w| js(w)).collect();
+    let directed: Vec<_> = g.edges.iter().enumerate().filter(|(_, edge)| edge.directed).map(|(i, _)| i.to_string()).collect();
+    let orientation = if directed.is_empty() { String::new() } else { format!(",\"directedEdges\":[{}]", directed.join(",")) };
     format!(
-        "{{\"n\":{},\"root\":{},\"degrees\":[{}],\"edges\":[{}],\"positions\":[{}],\"warnings\":[{}]}}",
+        "{{\"n\":{},\"root\":{},\"degrees\":[{}],\"edges\":[{}],\"positions\":[{}],\"warnings\":[{}]{}}}",
         g.n,
         g.root,
         deg.join(","),
         edges.join(","),
         pos.join(","),
-        warn.join(",")
+        warn.join(","),
+        orientation
     )
 }
 
@@ -218,8 +234,19 @@ fn phi_json(p: &phi::Phi) -> String {
 
 fn state_json(s: &Sim) -> String {
     let peb: Vec<String> = (0..s.graph.n).filter(|&v| s.pebbles[v]).map(|v| v.to_string()).collect();
+    let mut modes = String::new();
+    if s.dynamics.name() != "static" {
+        let _ = write!(modes, ",\"dynamics\":\"{}\"", s.dynamics.name());
+    }
+    if s.agents.len() > 1 {
+        let states: Vec<_> = s.agents.iter().map(|a| format!(
+            "{{\"cur\":{},\"start\":{},\"entry\":{},\"carried\":{},\"halt\":{}}}",
+            a.cur, a.start, opt(a.entry), opt(a.carried), a.halt.map_or("null".to_string(), js)
+        )).collect();
+        let _ = write!(modes, ",\"activeAgent\":{},\"agents\":[{}]", s.last_agent, states.join(","));
+    }
     format!(
-        "{{\"n\":{},\"cur\":{},\"start\":{},\"entry\":{},\"carried\":{},\"budget\":{},\"placed\":{},\"pebbles\":[{}],\"visited\":{},\"steps\":{},\"moves\":{},\"terminated\":{},\"halt\":{},\"termination\":\"{}\"}}",
+        "{{\"n\":{},\"cur\":{},\"start\":{},\"entry\":{},\"carried\":{},\"budget\":{},\"placed\":{},\"pebbles\":[{}],\"visited\":{},\"steps\":{},\"moves\":{},\"terminated\":{},\"halt\":{},\"termination\":\"{}\"{}}}",
         s.graph.n,
         s.cur,
         s.start,
@@ -233,7 +260,8 @@ fn state_json(s: &Sim) -> String {
         s.moves,
         s.terminated,
         s.halt.map_or("null".to_string(), js),
-        s.termination.name()
+        s.termination.name(),
+        modes
     )
 }
 
@@ -273,7 +301,11 @@ fn snapshot(s: &Session, full: bool, svg: bool) -> String {
 /// cmd build                        a new run:
 ///   graph <type>                     path | cycle | tree | classD | classCI | ladder | triangle | custom
 ///   graph.<param> <int>              e.g. graph.n 12, graph.seed 7 (clamped to the catalog range)
-///   edges u-v,u-v,...                for custom (or u.pu-v.pv,... with explicit ports)
+///   edges u-v,u-v,...                custom; explicit ports: u.pu-v.pv or directed u.pu->v.pv
+///   temporal u-v:period:phase        available when activation index % period == phase
+///   dynamics 1-interval             alternate a connected subgraph with the full graph
+///   agents <k>                       1..400, activated in ascending-ID round robin (default 1)
+///   starts v0,v1,...                 one start per agent (default: all at the root)
 ///   start <vertex>                   the root (default: the family's)
 ///   strategy <key>                   basic | basicPebble | priority | priorityPebble (default basicPebble)
 ///   strategy.<param> <int>           delta, p, q for the priority walks
@@ -298,6 +330,9 @@ pub fn handle(input: &str) -> String {
         "build" => return build(&r),
         "" => return err("cmd: missing"),
         _ => {}
+    }
+    if r.agents.is_some() || r.starts.is_some() || r.dynamics.is_some() || !r.temporal.is_empty() {
+        return err("agents, starts, dynamics and temporal are build options");
     }
     SESSION.with(|cell| {
         let mut guard = cell.borrow_mut();
@@ -333,7 +368,7 @@ pub fn handle(input: &str) -> String {
             }
             "strategy" => {
                 let key = r.strategy.as_deref().unwrap_or("basicPebble");
-                match phi::build(key, &s.sim.graph.degrees(), &r.sparams) {
+                match build_phi(key, &s.sim.graph, &r.sparams) {
                     Ok(p) => {
                         s.sim.phi = p;
                         snapshot(s, true, r.svg)
@@ -344,7 +379,7 @@ pub fn handle(input: &str) -> String {
             "phi" => {
                 let mut p = s.sim.phi.clone();
                 for line in &r.sets {
-                    if let Err(e) = apply_set(&mut p, line) {
+                    if let Err(e) = apply_set(&mut p, &s.sim.graph, line) {
                         return err(&e);
                     }
                 }
@@ -354,6 +389,17 @@ pub fn handle(input: &str) -> String {
             other => err(&format!("unknown cmd {}", other)),
         }
     })
+}
+
+fn build_phi(key: &str, graph: &graph::Graph, params: &[(String, i64)]) -> Result<phi::Phi, String> {
+    let mut phi = phi::build(key, &graph.degrees(), params)?;
+    for (d, port) in graph.incoming_labels().filter(|&(d, p)| d > 0 && p >= d) {
+        for full in [false, true] {
+            let op = phi.trans[&(d, port % d, full)];
+            phi.trans.insert((d, port, full), op);
+        }
+    }
+    Ok(phi)
 }
 
 fn build(r: &Request) -> String {
@@ -371,6 +417,21 @@ fn build(r: &Request) -> String {
         }
         g.root = st as usize;
     }
+    let k = r.agents.unwrap_or(1);
+    let starts = match &r.starts {
+        Some(list) => {
+            let parsed: Result<Vec<usize>, _> = list.split(',').map(|v| v.trim().parse()).collect();
+            match parsed {
+                Ok(starts) if starts.len() == k && starts.iter().all(|&v| v < g.n) => starts,
+                _ => return err(&format!("starts: expected {k} vertices in 0..{}", g.n - 1)),
+            }
+        }
+        None => vec![g.root; k],
+    };
+    let dynamics = match Dynamics::parse(&g, r.dynamics.as_deref(), &r.temporal) {
+        Ok(dynamics) => dynamics,
+        Err(e) => return err(&e),
+    };
     let budget = match parse_budget(r.budget.as_deref().unwrap_or("1")) {
         Ok(b) => b,
         Err(e) => return err(&e),
@@ -379,17 +440,17 @@ fn build(r: &Request) -> String {
         Ok(t) => t,
         Err(e) => return err(&e),
     };
-    let mut p = match phi::build(r.strategy.as_deref().unwrap_or("basicPebble"), &g.degrees(), &r.sparams) {
+    let mut p = match build_phi(r.strategy.as_deref().unwrap_or("basicPebble"), &g, &r.sparams) {
         Ok(p) => p,
         Err(e) => return err(&e),
     };
     for line in &r.sets {
-        if let Err(e) = apply_set(&mut p, line) {
+        if let Err(e) = apply_set(&mut p, &g, line) {
             return err(&e);
         }
     }
     let pos = render::layout(&g);
-    let session = Session { sim: Sim::new(g, p, budget, termination), pos };
+    let session = Session { sim: Sim::with_modes(g, p, budget, termination, &starts, dynamics), pos };
     let out = snapshot(&session, true, r.svg);
     SESSION.with(|c| *c.borrow_mut() = Some(session));
     out

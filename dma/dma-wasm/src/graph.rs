@@ -9,6 +9,7 @@ pub struct Edge {
     pub v: usize,
     pub port_u: usize,
     pub port_v: usize,
+    pub directed: bool,
 }
 
 /// One end of an edge as seen from a vertex: leaving by `port` reaches
@@ -56,6 +57,11 @@ impl Graph {
         }
         out
     }
+    /// Entry labels on directed edges can be outside the range of outgoing ports.
+    pub fn incoming_labels(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
+        self.edges.iter().filter(|edge| edge.directed).map(|edge| (self.degree(edge.v), edge.port_v))
+    }
+
     /// The distinct degrees, ascending.
     pub fn degrees(&self) -> Vec<usize> {
         let s: BTreeSet<usize> = self.adj.iter().map(|a| a.len()).collect();
@@ -171,7 +177,7 @@ pub fn from_edge_list(n: usize, edges: &[(usize, usize)], hint: LayoutHint, posi
         let pv = adj[b].len();
         adj[a].push(Half { neighbor: b, port: pu, neighbor_port: pv });
         adj[b].push(Half { neighbor: a, port: pv, neighbor_port: pu });
-        built.push(Edge { u: a, v: b, port_u: pu, port_v: pv });
+        built.push(Edge { u: a, v: b, port_u: pu, port_v: pv, directed: false });
     }
     Graph { n, edges: built, adj, hint, positions, root }
 }
@@ -189,7 +195,9 @@ pub fn from_ported_edges(n: usize, edges: Vec<Edge>, hint: LayoutHint, positions
     };
     for e in &edges {
         put(e.u, e.port_u, Half { neighbor: e.v, port: e.port_u, neighbor_port: e.port_v });
-        put(e.v, e.port_v, Half { neighbor: e.u, port: e.port_v, neighbor_port: e.port_u });
+        if !e.directed {
+            put(e.v, e.port_v, Half { neighbor: e.u, port: e.port_v, neighbor_port: e.port_u });
+        }
     }
     let adj = slots.into_iter().map(|s| s.into_iter().flatten().collect()).collect();
     Graph { n, edges, adj, hint, positions, root }
@@ -242,7 +250,7 @@ fn class_ci(arm: usize) -> Graph {
 }
 
 fn e(u: usize, v: usize, port_u: usize, port_v: usize) -> Edge {
-    Edge { u, v, port_u, port_v }
+    Edge { u, v, port_u, port_v, directed: false }
 }
 
 /// The finite ladder of Fig. 1 with the paper's port numbering:
@@ -400,7 +408,9 @@ fn custom(n: usize, text: &str) -> Result<Graph, String> {
     let mut plain = Vec::new();
     let mut ported = Vec::new();
     for t in &toks {
-        let (l, r) = t.split_once('-').ok_or_else(|| format!("bad edge {}", t))?;
+        let directed = t.contains("->");
+        let delimiter = if directed { "->" } else { "-" };
+        let (l, r) = t.split_once(delimiter).ok_or_else(|| format!("bad edge {}", t))?;
         let side = |s: &str| -> Result<(usize, Option<usize>), String> {
             match s.split_once('.') {
                 Some((v, p)) => Ok((v.parse().map_err(|_| format!("bad edge {}", t))?, Some(p.parse().map_err(|_| format!("bad edge {}", t))?))),
@@ -416,8 +426,9 @@ fn custom(n: usize, text: &str) -> Result<Graph, String> {
             return Err(format!("edge {}: no loops", t));
         }
         match (pu, pv) {
-            (Some(a), Some(b)) => ported.push(e(u, v, a, b)),
-            (None, None) => plain.push((u, v)),
+            (Some(a), Some(b)) => ported.push(Edge { u, v, port_u: a, port_v: b, directed }),
+            (None, None) if !directed => plain.push((u, v)),
+            (None, None) => return Err(format!("edge {}: directed edges require both ports", t)),
             _ => return Err(format!("edge {}: give both ports or neither", t)),
         }
     }
@@ -427,12 +438,14 @@ fn custom(n: usize, text: &str) -> Result<Graph, String> {
     if ported.is_empty() {
         return Ok(from_edge_list(n, &plain, LayoutHint::Force, None, 0));
     }
-    let mut seen = BTreeSet::new();
+    let mut outgoing = BTreeSet::new();
+    let mut incoming = BTreeSet::new();
     for ed in &ported {
         if ed.port_u > 64 || ed.port_v > 64 {
             return Err("ports must be at most 64".into());
         }
-        if !seen.insert((ed.u, ed.port_u)) || !seen.insert((ed.v, ed.port_v)) {
+        if !outgoing.insert((ed.u, ed.port_u)) || !incoming.insert((ed.v, ed.port_v))
+            || (!ed.directed && (!outgoing.insert((ed.v, ed.port_v)) || !incoming.insert((ed.u, ed.port_u)))) {
             return Err(format!("port used twice at vertex {} or {}", ed.u, ed.v));
         }
     }

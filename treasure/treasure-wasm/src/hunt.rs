@@ -110,10 +110,65 @@ pub struct PhaseLog {
 
 pub const MAX_MOVES: u64 = 5_000_000;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MoveMode {
+    Forward,
+    Bounce,
+    Random,
+}
+
+impl MoveMode {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Forward => "forward",
+            Self::Bounce => "bounce",
+            Self::Random => "random",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct TreasureMotion {
+    pub delay: u64,
+    pub movement: Option<(u64, MoveMode)>,
+}
+
+impl TreasureMotion {
+    pub fn parse_movement(text: &str) -> Result<Option<(u64, MoveMode)>, String> {
+        if text == "none" {
+            return Ok(None);
+        }
+        let bad = "treasure_move: expected <positive period>:<forward|bounce|random> or none";
+        let (period, mode) = text.split_once(':').ok_or(bad)?;
+        let period = period.parse().ok().filter(|&p| p > 0).ok_or(bad)?;
+        let mode = match mode {
+            "forward" | "port0" => MoveMode::Forward,
+            "bounce" => MoveMode::Bounce,
+            "random" => MoveMode::Random,
+            _ => return Err(bad.into()),
+        };
+        Ok(Some((period, mode)))
+    }
+
+    /// The treasure is first visible at delay. Its first relocation is one full period later.
+    pub fn departure(&self, tick: u64) -> Option<(u64, MoveMode)> {
+        let elapsed = tick.checked_sub(self.delay)?;
+        let (period, mode) = self.movement?;
+        (elapsed > 0 && elapsed % period == 0).then_some((elapsed / period, mode))
+    }
+
+    pub fn enabled(&self) -> bool {
+        self.delay > 0 || self.movement.is_some()
+    }
+}
+
 pub struct Run {
     pub graph: Graph,
     pub start: usize,
     pub treasure: usize,
+    pub initial_treasure: usize,
+    pub motion: TreasureMotion,
+    treasure_entry: Option<usize>,
     pub kind: SeqKind,
     pub seed: u32,
     pub cur: usize,
@@ -136,6 +191,10 @@ pub struct Run {
 
 impl Run {
     pub fn new(graph: Graph, start: usize, treasure: usize, kind: SeqKind, seed: u32) -> Run {
+        Self::with_motion(graph, start, treasure, kind, seed, TreasureMotion::default())
+    }
+
+    pub fn with_motion(graph: Graph, start: usize, treasure: usize, kind: SeqKind, seed: u32, motion: TreasureMotion) -> Self {
         let dist = graph.distances(start);
         let d = dist[treasure];
         let ed = graph.e_of(&dist, d);
@@ -144,6 +203,9 @@ impl Run {
             graph,
             start,
             treasure,
+            initial_treasure: treasure,
+            motion,
+            treasure_entry: None,
             kind,
             seed,
             cur: start,
@@ -171,7 +233,9 @@ impl Run {
         self.seq = Sequence::new(self.kind, 1, self.seed);
         self.i = 0;
         self.moves = 0;
-        self.found = self.start == self.treasure;
+        self.treasure = self.initial_treasure;
+        self.treasure_entry = None;
+        self.found = self.motion.delay == 0 && self.start == self.treasure;
         self.found_phase = if self.found { Some(1) } else { None };
         self.stopped = false;
         self.last = None;
@@ -196,19 +260,24 @@ impl Run {
         let v = self.cur;
         let degree = self.graph.degree(v);
         let x = self.seq.term(self.i);
-        let exit = (self.p + x as usize) % degree;
-        let (to, arrive) = self.graph.adj[v][exit];
+        let exit = if degree == 0 { 0 } else { (self.p + x as usize) % degree };
+        let (to, arrive) = self.graph.adj[v].get(exit).copied().unwrap_or((v, 0));
         let mut mv = Move { from: v, to, p: self.p, x, degree, exit, arrive, size: self.seq.size, term: self.i, phase_ended: false };
         self.cur = to;
         self.p = arrive;
         self.moves += 1;
         self.i += 1;
         self.phase_nodes.insert(to);
-        self.phase_edges.insert((v.min(to), v.max(to)));
+        if degree > 0 {
+            self.phase_edges.insert((v.min(to), v.max(to)));
+        }
         if let Some(l) = self.log.last_mut() {
             l.moves += 1;
         }
-        if to == self.treasure {
+        if let Some((index, mode)) = self.motion.departure(self.moves) {
+            self.move_treasure(index, mode);
+        }
+        if self.moves >= self.motion.delay && to == self.treasure {
             self.found = true;
             self.found_phase = Some(self.seq.size);
         } else if self.i >= self.seq.len {
@@ -224,6 +293,21 @@ impl Run {
         Some(mv)
     }
 
+    fn move_treasure(&mut self, index: u64, mode: MoveMode) {
+        let ports = &self.graph.adj[self.treasure];
+        if ports.is_empty() {
+            return;
+        }
+        let exit = match mode {
+            MoveMode::Forward => 0,
+            MoveMode::Bounce => self.treasure_entry.unwrap_or(0),
+            MoveMode::Random => mix(self.seed ^ mix(index as u32)) as usize % ports.len(),
+        };
+        let (vertex, entry) = ports[exit];
+        self.treasure = vertex;
+        self.treasure_entry = Some(entry);
+    }
+
     /// The first phase with N ≥ n: from there a universal sequence must reach the treasure.
     pub fn guaranteed_phase(&self) -> u64 {
         let mut s = 1u64;
@@ -231,5 +315,41 @@ impl Run {
             s *= 2;
         }
         s
+    }
+}
+
+#[cfg(test)]
+mod motion_tests {
+    use super::*;
+    use crate::graph;
+
+    #[test]
+    fn a_treasure_at_start_is_found_only_after_its_delay() {
+        let g = graph::build("path", &[("n".into(), 2)], "").unwrap();
+        let mut run = Run::with_motion(g, 0, 0, SeqKind::Example, 1, TreasureMotion { delay: 2, movement: None });
+        assert!(!run.found);
+        run.step();
+        assert!(!run.found);
+        run.step();
+        assert!(run.found);
+        assert_eq!(run.moves, 2);
+    }
+
+    #[test]
+    fn motion_is_seeded_and_uses_valid_graph_edges() {
+        let g = graph::build("cycle", &[], "").unwrap();
+        let motion = TreasureMotion { delay: 2, movement: Some((3, MoveMode::Random)) };
+        assert_eq!(motion.departure(2), None);
+        assert_eq!(motion.departure(4), None);
+        assert_eq!(motion.departure(5), Some((1, MoveMode::Random)));
+        let mut first = Run::with_motion(g.clone(), 0, 4, SeqKind::Example, 7, motion);
+        let mut second = Run::with_motion(g, 0, 4, SeqKind::Example, 7, motion);
+        for index in 1..20 {
+            let from = first.treasure;
+            first.move_treasure(index, MoveMode::Random);
+            second.move_treasure(index, MoveMode::Random);
+            assert_eq!(first.treasure, second.treasure);
+            assert!(first.graph.adj[from].iter().any(|&(to, _)| to == first.treasure));
+        }
     }
 }
