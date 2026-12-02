@@ -361,10 +361,13 @@ const SCHEMA = {
     { key: 'dynamics', group: 'topology', label: 'Edge dynamics', kind: 'select', value: 'static',
       options: [['static', 'Static graph'], ['1-interval', '1-interval temporal'], ['custom', 'Custom temporal schedule']],
       hint: 'Temporal edge availability schedule (dynamics axis).' },
+    { key: 'interval_seed', group: 'topology', parent: 'dynamics', label: 'Schedule seed', kind: 'line', value: '',
+      showIf: (v) => v.dynamics === '1-interval',
+      hint: 'Leave blank for the deterministic cycle-edge order.' },
     { key: 'temporal', group: 'topology', parent: 'dynamics', label: 'Schedule', kind: 'line', value: '',
       placeholder: '0-1:2:0, 1-2:3:1',
       showIf: (v) => v.dynamics === 'custom',
-      hint: 'Comma-separated u-v:period:phase schedules; active when tick mod period = phase.' },
+      hint: 'Comma-separated u-v:period:phase schedules; active when round mod period = phase.' },
 
     { key: 'start', group: 'start', label: 'Start vertex (root)', kind: 'number', min: 0, max: 399, step: 1, value: 0,
       hint: 'Initial vertex for a single agent (and default start for multi-agent teams).' },
@@ -448,7 +451,7 @@ function buildOptsFromSettings(v = settings.values) {
     termination: v.termination,
   };
   if (v.graph === 'custom') o.edges = v.edges;
-  if (v.dynamics === '1-interval') o.dynamics = '1-interval';
+  if (v.dynamics === '1-interval') o.dynamics = intervalMode(v);
   else if (v.dynamics === 'custom' && v.temporal.trim()) o.temporal = v.temporal.trim();
   if (v.agents > 1) {
     o.agents = v.agents;
@@ -638,7 +641,7 @@ function renderWarnings() {
   const slot = $('#graph-warn-slot');
   if (!slot || !graph) return;
   slot.innerHTML = graph.warnings.length
-    ? `<div class="warn-box">Port labels are not 0…d−1 here, so Φ can name a missing port (run halts): ${graph.warnings.map(esc).join('; ')}.</div>`
+    ? `<div class="warn-box">${graph.warnings.map(esc).join('. ')}.</div>`
     : '';
 }
 
@@ -843,7 +846,13 @@ $('#phi').addEventListener('change', (e) => {
 });
 
 // ------------------------------------------------------------ build / step / reset / playback
+function intervalMode(v) {
+  const seed = v.interval_seed.trim();
+  return seed ? `1-interval:${seed}` : '1-interval';
+}
+
 function syncSettingsFromBuild(o, r) {
+  const [mode, seed = ''] = (o.dynamics || 'static').split(':');
   const entries = {
     graph: o.graph || settings.values.graph,
     start: r.state.start,
@@ -851,7 +860,8 @@ function syncSettingsFromBuild(o, r) {
     infinite: r.state.budget === null,
     budget: r.state.budget === null ? settings.values.budget : r.state.budget,
     agents: r.state.agents ? r.state.agents.length : (o.agents ? +o.agents : 1),
-    dynamics: o.dynamics === '1-interval' ? '1-interval' : (o.temporal ? 'custom' : 'static'),
+    dynamics: mode === '1-interval' ? mode : (o.temporal ? 'custom' : 'static'),
+    interval_seed: seed,
   };
   if (o.strategy) entries.strategy = o.strategy;
   if (o.edges) entries.edges = o.edges;
@@ -1149,7 +1159,7 @@ function caseQuery(speedVal = $('#playback').value) {
   for (const [k, val] of Object.entries(readStratParams(v))) parts.push([`strategy.${k}`, String(val)]);
   parts.push(['budget', v.infinite ? 'inf' : String(v.budget)]);
   parts.push(['termination', v.termination]);
-  if (v.dynamics === '1-interval') parts.push(['dynamics', '1-interval']);
+  if (v.dynamics === '1-interval') parts.push(['dynamics', intervalMode(v)]);
   else if (v.dynamics === 'custom' && v.temporal.trim()) parts.push(['temporal', v.temporal.trim()]);
   if (v.agents > 1) { parts.push(['agents', String(v.agents)]); if (v.starts.trim()) parts.push(['starts', v.starts.trim()]); }
   if (speedVal && speedVal !== '10') parts.push(['speed', speedVal === 'Infinity' ? 'max' : speedVal]);

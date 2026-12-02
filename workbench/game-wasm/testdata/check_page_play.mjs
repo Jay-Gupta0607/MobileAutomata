@@ -768,5 +768,16 @@ for (const rule of ['a2c5', 'a2c4', 'a2c4n']) {
   same([P.restore(), P.state.def, P.state.k], [true, 'a2c4', 6], 'six colours with A_2x4 (two unused, as the colours box allows) stay');
 }
 
+// A manual step still works with exact/play-only assumptions selected.
+{
+  P.loadGraphText('3 0 0-1,1-2');
+  Object.assign(P.state, { k: 5, def: 'a2c5', agents: 2, timing: 'sync', faults: 'crash:1:3', whiteboard: 16 });
+  check(P.requestText('exact').includes('timing sync\n'), 'sync is sent explicitly for exact search');
+  check(!/^(timing|faults|whiteboard) /m.test(P.requestText('step')), 'manual two-agent steps omit run assumptions');
+  P.resetPlay();
+  P.stepOnce(true);
+  same(P.state.play.steps.length, 1, 'manual two-agent step advances with run assumptions selected');
+}
+
 console.log(bad === 0 ? 'page play ok (the real page script, the real engine)' : `${bad} problem(s)`);
 process.exitCode = bad === 0 ? 0 : 1; // not process.exit(): it can cut off piped output (and trips a libuv assertion on Windows)

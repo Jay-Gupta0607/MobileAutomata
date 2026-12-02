@@ -14,9 +14,10 @@
 set -e
 cd "$(dirname "$0")"
 cargo build --release --lib --target wasm32-unknown-unknown -p game-wasm -p dma-wasm -p treasure-wasm  # --lib: the command-line tool is native only
-cp target/wasm32-unknown-unknown/release/game_wasm.wasm workbench/site/game.wasm
-cp target/wasm32-unknown-unknown/release/dma_wasm.wasm dma/site/dma.wasm
-cp target/wasm32-unknown-unknown/release/treasure_wasm.wasm treasure/site/treasure.wasm
+wasm_dir="${CARGO_TARGET_DIR:-target}/wasm32-unknown-unknown/release"
+cp "$wasm_dir/game_wasm.wasm" workbench/site/game.wasm
+cp "$wasm_dir/dma_wasm.wasm" dma/site/dma.wasm
+cp "$wasm_dir/treasure_wasm.wasm" treasure/site/treasure.wasm
 python3 - <<'PY'
 import base64, os, re, shutil
 

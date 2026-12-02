@@ -342,16 +342,18 @@ const SCHEMA = {
       showIf: (v) => v.treasure_move !== 'none' },
 
     { key: 'communication', group: 'visibility', label: 'Communication', kind: 'select', value: 'wireless',
-      options: [['f2f', 'Face-to-face (co-located)'], ['sr', 'Short-range (Manhattan r)'], ['wireless', 'Wireless (global)']],
+      options: [['f2f', 'Face-to-face (meet or cross)'], ['sr', 'Sender/receiver (global)'], ['range', 'Short-range (Manhattan r)'], ['wireless', 'Wireless (global)']],
       showIf: (v) => v.mode === 'geometric' },
-    { key: 'radius', group: 'visibility', parent: 'communication', label: 'Radio radius', kind: 'number', min: 1, max: 100, step: 1, value: 2,
+    { key: 'radius', group: 'visibility', parent: 'communication', label: 'Radio radius', kind: 'number', min: 0, max: 100, step: 1, value: 2,
+      showIf: (v) => v.mode === 'geometric' && v.communication === 'range' },
+    { key: 'sender', group: 'visibility', parent: 'communication', label: 'Sender ID', kind: 'number', min: 0, max: 15, step: 1, value: 0,
       showIf: (v) => v.mode === 'geometric' && v.communication === 'sr' },
     { key: 'comm_fixed', group: 'visibility', label: 'Graph communication', kind: 'fixed', value: 'none', local: true,
       text: 'Single agent (no comms)', showIf: (v) => v.mode === 'graph',
       hint: 'Fixed: one deterministic agent on the port-labelled graph.' },
 
     { key: 'geo_fault_kind', group: 'faults', label: 'Agent faults', kind: 'select', value: 'none',
-      options: [['none', 'None'], ['crash', 'Crash'], ['byzantine', 'Byzantine']],
+      options: [['none', 'None'], ['crash', 'Crash'], ['byzantine', 'Byzantine'], ['byzantine-silent', 'Byzantine (silent)']],
       showIf: (v) => v.mode === 'geometric' },
     { key: 'geo_fault_agent', group: 'faults', parent: 'geo_fault_kind', label: 'Faulty agent ID', kind: 'number', min: 0, max: 15, step: 1, value: 1,
       showIf: (v) => v.mode === 'geometric' && v.geo_fault_kind !== 'none' },
@@ -442,7 +444,7 @@ const EXAMPLES = [
   { label: 'Delayed Treasure (delay = 8)', note: 'Treasure appears after 8 moves', kind: 'graph', build: { graph: 'example', sequence: 'example', treasure_delay: 8, treasure_move: 'none' } },
   { label: 'Moving Treasure (bounce)', note: 'Relocates every 3 moves', kind: 'graph', build: { graph: 'cycle', params: { n: 10 }, sequence: 'n3', treasure_delay: 0, treasure_move: '3:bounce' } },
   { label: 'Geometric Line (2 agents, wireless)', note: 'Cow-path doubling, speeds 1 & 2', kind: 'geo', geo: { geo_domain: 'line', geo_treasure: '10', speeds: '1,2', communication: 'wireless', geo_fault_kind: 'none', treasure_delay: 0, treasure_move: 'none' } },
-  { label: 'Geometric Plane Spiral (SR + Byzantine)', note: '2D square spiral, short-range radio, 1 Byzantine agent', kind: 'geo', geo: { geo_domain: 'plane', geo_treasure: '3,-2', speeds: '1,2,1', communication: 'sr', radius: 3, geo_fault_kind: 'byzantine', geo_fault_agent: 2, geo_fault_param: 7, treasure_delay: 0, treasure_move: 'none' } },
+  { label: 'Geometric Plane Spiral (Range + Byzantine)', note: '2D square spiral, short-range radio, 1 Byzantine agent', kind: 'geo', geo: { geo_domain: 'plane', geo_treasure: '3,-2', speeds: '1,2,1', communication: 'range', radius: 3, geo_fault_kind: 'byzantine', geo_fault_agent: 2, geo_fault_param: 7, treasure_delay: 0, treasure_move: 'none' } },
 ];
 $('#examples_menu').innerHTML = EXAMPLES.map((ex, i) =>
   `<button class="btn menu-item" type="button" role="menuitem" data-ex="${i}"><span class="text"><span class="title">${esc(ex.label)}</span><span class="note">${esc(ex.note)}</span></span></button>`
@@ -540,11 +542,11 @@ function renderInspector() {
     inspector.title(`Agent ${a.id}`, `<span class="chip"><span class="dot" style="background:${dot}"></span>${st}</span>`);
     inspector.rows('identity', [['Agent ID', `#${a.id}`], ['Speed', `${a.speed} u/tick`], ['Fault', a.crashed ? 'Crash' : a.byzantine ? 'Byzantine' : 'Honest']]);
     inspector.rows('position', [['Coords', `(${a.position[0]}, ${a.position[1]})`], ['Distance walked', String(a.distance)]]);
-    inspector.rows('view', [['Communication', geoSnap.communication], ['Report received', a.receivedReport ? 'True sighting' : a.receivedFalseReport ? 'False (Byzantine)' : 'None']]);
+    inspector.rows('view', [['Communication', geoSnap.communication], ['Report received', a.receivedReport ? 'True sighting' : a.receivedFalseReport ? 'Unverified' : 'None']]);
     inspector.caption(`${geoSnap.domain} geometric domain`);
     inspector.rows('memory', [['Located physically', a.located ? 'Yes' : 'No']]);
     inspector.rows('next', [['Route', geoSnap.domain === 'line' ? 'Doubling cow-path' : 'Square spiral']]);
-    inspector.why(a.located ? 'Reached the treasure coordinates personally.' : a.receivedReport ? 'Received a true discovery report within communication range.' : 'Follows its deterministic geometric search trajectory.', 'Geometric search');
+    inspector.why(a.located ? 'Reached the treasure coordinates personally.' : a.receivedReport ? 'Received a report of a confirmed discovery.' : 'Follows its deterministic geometric search trajectory.', 'Geometric search');
     inspector.show(true);
     return;
   }
@@ -698,8 +700,12 @@ function geoOpts(ticks) {
     treasure_delay: Math.max(0, Math.round(+v.treasure_delay || 0)),
     treasure_move: treasureMoveSpec(v),
   };
-  if (o.communication === 'sr') o.radius = Math.max(1, Math.round(+v.radius || 2));
-  if (v.geo_fault_kind !== 'none') o.faults = `${v.geo_fault_kind}:${Math.round(+v.geo_fault_agent || 0)}:${Math.round(+v.geo_fault_param || 0)}`;
+  if (o.communication === 'range') o.radius = Math.max(0, Math.round(v.radius === '' ? 2 : (v.radius ?? 2)));
+  if (o.communication === 'sr') o.sender = Math.round(+v.sender || 0);
+  if (v.geo_fault_kind !== 'none') {
+    const [kind, silent] = v.geo_fault_kind.split('-');
+    o.faults = `${kind}:${Math.round(+v.geo_fault_agent || 0)}:${Math.round(+v.geo_fault_param || 0)}${silent ? ':silent' : ''}`;
+  }
   return o;
 }
 
@@ -1022,9 +1028,11 @@ function caseQuery(speedVal = $('#playback').value) {
   const v = settings.values;
   const parts = [];
   if (v.mode === 'geometric') {
-    parts.push(['mode', 'geometric'], ['domain', v.geo_domain], ['treasure', v.geo_treasure], ['speeds', v.speeds], ['communication', v.communication]);
-    if (v.communication === 'sr') parts.push(['radius', String(v.radius)]);
-    if (v.geo_fault_kind !== 'none') parts.push(['faults', `${v.geo_fault_kind}:${v.geo_fault_agent}:${v.geo_fault_param}`]);
+    const geo = geoOpts(0);
+    parts.push(['mode', 'geometric'], ['domain', v.geo_domain], ['treasure', v.geo_treasure], ['speeds', v.speeds], ['communication', geo.communication]);
+    for (const key of ['radius', 'sender', 'faults']) {
+      if (geo[key] !== undefined) parts.push([key, String(geo[key])]);
+    }
   } else {
     parts.push(['graph', v.graph]);
     for (const [k, val] of Object.entries(readGraphParams(v))) parts.push([`graph.${k}`, String(val)]);
@@ -1155,6 +1163,21 @@ function applySpeedParam(raw) {
   }
 }
 
+function setGeometricCommunication(mode, radius, sender) {
+  if (mode === 'radius' || (mode === 'sr' && radius != null)) mode = 'range';
+  if (mode) settings.set('communication', mode, false);
+  if (radius != null) settings.set('radius', +radius, false);
+  if (sender != null) settings.set('sender', +sender, false);
+}
+
+function setGeometricFault(fault) {
+  const [kind, agent, value, mode] = String(fault).split(':');
+  const silent = kind === 'byzantine' && (mode === 'silent' || value === 'silent');
+  settings.set('geo_fault_kind', silent ? 'byzantine-silent' : kind, false);
+  if (agent !== undefined) settings.set('geo_fault_agent', +agent, false);
+  if (value !== undefined) settings.set('geo_fault_param', value === 'silent' ? 0 : +value, false);
+}
+
 const METHODS = {
   catalog: () => CAT,
   state: () => frameState(),
@@ -1164,8 +1187,8 @@ const METHODS = {
     if (p.domain) settings.set('geo_domain', p.domain, false);
     if (p.treasure !== undefined) settings.set('geo_treasure', String(p.treasure), false);
     if (p.speeds) settings.set('speeds', String(p.speeds), false);
-    if (p.communication) settings.set('communication', p.communication, false);
-    if (p.radius !== undefined) settings.set('radius', +p.radius, false);
+    setGeometricCommunication(p.communication, p.radius, p.sender);
+    if (p.faults !== undefined) setGeometricFault(p.faults);
     if (p.treasure_delay !== undefined) settings.set('treasure_delay', +p.treasure_delay, false);
     syncAlgoSelect(); setDirty(false);
     return runGeometric(p.count ?? 0, { resetSeries: true });
@@ -1224,8 +1247,8 @@ if (URLP.get('mode') === 'geometric') {
   if (URLP.get('domain')) settings.set('geo_domain', URLP.get('domain'), false);
   if (URLP.get('treasure')) settings.set('geo_treasure', URLP.get('treasure'), false);
   if (URLP.get('speeds')) settings.set('speeds', URLP.get('speeds'), false);
-  if (URLP.get('communication')) settings.set('communication', URLP.get('communication'), false);
-  if (URLP.get('radius')) settings.set('radius', +URLP.get('radius'), false);
+  setGeometricCommunication(URLP.get('communication'), URLP.get('radius'), URLP.get('sender'));
+  if (URLP.has('faults')) setGeometricFault(URLP.get('faults'));
   if (URLP.get('treasure_delay')) settings.set('treasure_delay', +URLP.get('treasure_delay'), false);
   syncAlgoSelect();
   runGeometric(0, { resetSeries: true });

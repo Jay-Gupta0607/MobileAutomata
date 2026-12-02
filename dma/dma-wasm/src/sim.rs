@@ -75,6 +75,7 @@ pub struct Sim {
     pub agents: Vec<Agent>,
     pub last_agent: usize,
     next_agent: usize,
+    round: u64,
     pub(crate) dynamics: Dynamics,
     pub terminated: bool,
     pub halt: Option<&'static str>,
@@ -108,6 +109,7 @@ impl Sim {
             agents: starts.iter().map(|&start| Agent::new(start, budget)).collect(),
             last_agent: 0,
             next_agent: 0,
+            round: 0,
             terminated: false,
             halt: None,
             steps: 0,
@@ -129,6 +131,7 @@ impl Sim {
         }
         self.last_agent = 0;
         self.next_agent = 0;
+        self.round = 0;
         self.terminated = false;
         self.halt = None;
         self.steps = 0;
@@ -152,11 +155,11 @@ impl Sim {
             return StepResult { status: "Terminated", action: "Halt".into(), exit_port: None, input: None, terminated: true, halt: self.halt };
         }
         while self.agents[self.next_agent].halt.is_some() {
-            self.next_agent = (self.next_agent + 1) % self.agents.len();
+            self.advance_scheduler();
         }
         self.last_agent = self.next_agent;
-        self.next_agent = (self.next_agent + 1) % self.agents.len();
-        let step = self.steps;
+        let round = self.round;
+        self.advance_scheduler();
         self.steps += 1;
         let a = &mut self.agents[self.last_agent];
         let u = a.cur;
@@ -178,7 +181,7 @@ impl Sim {
             valid.then(|| self.graph.adj[u].iter().find(|h| h.port == port).copied()).flatten()
         });
         if let Some(h) = half {
-            if !self.dynamics.available(u, h.neighbor, step) {
+            if !self.dynamics.available(h.edge, round) {
                 self.last_edge = None;
                 return StepResult { status: "Edge unavailable", action: "blocked".into(), exit_port: Some(op.port), input: Some(input), terminated: false, halt: None };
             }
@@ -219,15 +222,10 @@ impl Sim {
         self.last_edge = Some((u, h.neighbor));
 
         let status = if full { "Full" } else { "Empty" };
-        let all = self.pebbles.iter().all(|&b| b);
-        let reason = match self.termination {
-            Termination::AllPebbled if all => Some("All nodes pebbled"),
-            Termination::ReturnToStart if all && self.agents.iter().all(|a| a.cur == a.start) => Some("Returned to start with all pebbled"),
-            Termination::Exhausted if matches!(self.budget, Some(b) if b > 0) && self.carried == Some(0) => {
-                return self.retire(status, action, Some(op.port), input, "Pebble budget exhausted");
-            }
-            _ => None,
-        };
+        if self.termination == Termination::Exhausted && matches!(self.budget, Some(b) if b > 0) && self.carried == Some(0) {
+            return self.retire(status, action, Some(op.port), input, "Pebble budget exhausted");
+        }
+        let reason = self.goal_reached();
         if let Some(reason) = reason {
             self.terminated = true;
             self.halt = Some(reason);
@@ -235,13 +233,39 @@ impl Sim {
         StepResult { status, action, exit_port: Some(op.port), input: Some(input), terminated: self.terminated, halt: reason }
     }
 
+    fn advance_scheduler(&mut self) {
+        self.next_agent += 1;
+        if self.next_agent == self.agents.len() {
+            self.next_agent = 0;
+            self.round += 1;
+        }
+    }
+
+    fn goal_reached(&self) -> Option<&'static str> {
+        match self.termination {
+            Termination::AllPebbled if self.pebbles.iter().all(|&b| b) => Some("All nodes pebbled"),
+            Termination::ReturnToStart
+                if self.pebbles.iter().all(|&b| b)
+                    && self.agents.iter().any(|a| a.halt.is_none())
+                    && self.agents.iter().all(|a| a.halt.is_some() || a.cur == a.start) =>
+            {
+                Some("Returned to start with all pebbled")
+            }
+            _ => None,
+        }
+    }
+
     fn retire(&mut self, status: &'static str, action: String, exit_port: Option<i64>, input: String, reason: &'static str) -> StepResult {
         self.agents[self.last_agent].halt = Some(reason);
-        if self.agents.iter().all(|a| a.halt.is_some()) {
+        let goal = self.goal_reached();
+        if let Some(goal) = goal {
+            self.terminated = true;
+            self.halt = Some(goal);
+        } else if self.agents.iter().all(|a| a.halt.is_some()) {
             self.terminated = true;
             self.halt = Some(if self.agents.len() == 1 { reason } else { "All agents halted" });
         }
-        StepResult { status, action, exit_port, input: Some(input), terminated: self.terminated, halt: Some(reason) }
+        StepResult { status, action, exit_port, input: Some(input), terminated: self.terminated, halt: goal.or(Some(reason)) }
     }
 }
 
@@ -327,4 +351,39 @@ mod multi_tests {
         assert_eq!(s.moves, 2);
         assert_eq!(s.agents[1].cur, 0);
     }
+
+    #[test]
+    fn all_agents_share_the_same_temporal_round() {
+        let g = graph::build("custom", &[("n".into(), 2)], "0-1").unwrap();
+        let p = phi::build("basic", &g.degrees(), &[]).unwrap();
+        let dynamics = Dynamics::parse(&g, None, &["0-1:2:1".into()]).unwrap();
+        let mut s = Sim::with_modes(g, p, Some(0), Termination::Never, &[0, 0], dynamics);
+        for _ in 0..2 {
+            assert_eq!(s.step().status, "Edge unavailable");
+        }
+        for id in 0..2 {
+            assert_eq!(s.step().status, "Empty");
+            assert_eq!(s.agents[id].cur, 1);
+        }
+        s.reset();
+        assert_eq!(s.step().status, "Edge unavailable");
+    }
+
+    #[test]
+    fn retirement_checks_both_pebble_goals() {
+        let g = graph::build("custom", &[("n".into(), 1)], "").unwrap();
+        let p = phi::build("basicPebble", &g.degrees(), &[]).unwrap();
+        let mut s = Sim::new(g, p, None, Termination::AllPebbled);
+        assert_eq!(s.step().halt, Some("All nodes pebbled"));
+
+        let g = graph::build("custom", &[("n".into(), 2)], "0-1").unwrap();
+        let p = phi::build("basic", &g.degrees(), &[]).unwrap();
+        let mut s = Sim::with_modes(g, p, None, Termination::ReturnToStart, &[0, 1], Dynamics::Static);
+        s.pebbles.fill(true);
+        s.agents[0].cur = 1;
+        s.phi.start.port = 7;
+        assert_eq!(s.step().halt, Some("Returned to start with all pebbled"));
+        assert_eq!(s.agents[0].halt, Some("Invalid port"));
+    }
+
 }

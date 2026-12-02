@@ -51,7 +51,7 @@ flowchart TD
 ```
 
 - Multi-agent teams share vertex pebbles and visited marks while maintaining independent entry ports and pebble budgets.
-- If a temporal schedule marks the chosen edge unavailable on this tick, the activation is consumed and the agent stays put.
+- If a temporal schedule marks the chosen edge unavailable in this round, the activation is consumed and the agent stays put.
 - Invalid exit ports or unmet termination rules retire the agent cleanly via Sim::retire().
 
 | Step | What happens |
@@ -60,7 +60,7 @@ flowchart TD
 | Already halted? | If every agent has halted (or the global termination rule already fired), returns immediately. |
 | Return halted snapshot | No state changes once the run has terminated. |
 | Read (p, d, b) & lookup Φ | At the start uses Φ.start; otherwise looks up (degree, entry port, vertex pebble bit) in Φ.trans. |
-| Exit edge available? | Checks static, 1-interval, or custom temporal schedule for the outgoing port at the current global tick. |
+| Exit edge available? | Checks static, 1-interval, or custom temporal schedule for the outgoing port in the current round-robin sweep. |
 | Blocked by temporal schedule | Consumes one activation while leaving position, entry port, and pebbles unchanged. |
 | Apply drop / pick / abstain | Drops a pebble if carrying one on an empty vertex; picks up if vertex holds a pebble; otherwise abstains. |
 | Valid outgoing port? | Verifies the chosen exit port exists on the current vertex and respects directed edge orientation. |
@@ -68,7 +68,7 @@ flowchart TD
 | Traverse edge & mark visited | Moves the agent across the port-labelled edge, sets its new entry port, and records the visit. |
 | Termination rule met? | Checks the active termination condition and returns StepResult. |
 
-`step` — [`dma/dma-wasm/src/sim.rs:144`](../dma/dma-wasm/src/sim.rs#L144)
+`step` — [`dma/dma-wasm/src/sim.rs:147`](../dma/dma-wasm/src/sim.rs#L147)
 
 ```rust
 pub fn step(&mut self) -> StepResult {
@@ -78,7 +78,7 @@ pub fn step(&mut self) -> StepResult {
 }
 ```
 
-`step_inner` — [`dma/dma-wasm/src/sim.rs:150`](../dma/dma-wasm/src/sim.rs#L150)
+`step_inner` — [`dma/dma-wasm/src/sim.rs:153`](../dma/dma-wasm/src/sim.rs#L153)
 
 ```rust
 fn step_inner(&mut self) -> StepResult {
@@ -86,11 +86,11 @@ fn step_inner(&mut self) -> StepResult {
         return StepResult { status: "Terminated", action: "Halt".into(), exit_port: None, input: None, terminated: true, halt: self.halt };
     }
     while self.agents[self.next_agent].halt.is_some() {
-        self.next_agent = (self.next_agent + 1) % self.agents.len();
+        self.advance_scheduler();
     }
     self.last_agent = self.next_agent;
-    self.next_agent = (self.next_agent + 1) % self.agents.len();
-    let step = self.steps;
+    let round = self.round;
+    self.advance_scheduler();
     self.steps += 1;
     let a = &mut self.agents[self.last_agent];
     let u = a.cur;
@@ -112,7 +112,7 @@ fn step_inner(&mut self) -> StepResult {
         valid.then(|| self.graph.adj[u].iter().find(|h| h.port == port).copied()).flatten()
     });
     if let Some(h) = half {
-        if !self.dynamics.available(u, h.neighbor, step) {
+        if !self.dynamics.available(h.edge, round) {
             self.last_edge = None;
             return StepResult { status: "Edge unavailable", action: "blocked".into(), exit_port: Some(op.port), input: Some(input), terminated: false, halt: None };
         }
@@ -153,15 +153,10 @@ fn step_inner(&mut self) -> StepResult {
     self.last_edge = Some((u, h.neighbor));
 
     let status = if full { "Full" } else { "Empty" };
-    let all = self.pebbles.iter().all(|&b| b);
-    let reason = match self.termination {
-        Termination::AllPebbled if all => Some("All nodes pebbled"),
-        Termination::ReturnToStart if all && self.agents.iter().all(|a| a.cur == a.start) => Some("Returned to start with all pebbled"),
-        Termination::Exhausted if matches!(self.budget, Some(b) if b > 0) && self.carried == Some(0) => {
-            return self.retire(status, action, Some(op.port), input, "Pebble budget exhausted");
-        }
-        _ => None,
-    };
+    if self.termination == Termination::Exhausted && matches!(self.budget, Some(b) if b > 0) && self.carried == Some(0) {
+        return self.retire(status, action, Some(op.port), input, "Pebble budget exhausted");
+    }
+    let reason = self.goal_reached();
     if let Some(reason) = reason {
         self.terminated = true;
         self.halt = Some(reason);
@@ -170,32 +165,45 @@ fn step_inner(&mut self) -> StepResult {
 }
 ```
 
-`available` — [`dma/dma-wasm/src/temporal.rs:91`](../dma/dma-wasm/src/temporal.rs#L91)
+`available` — [`dma/dma-wasm/src/temporal.rs:102`](../dma/dma-wasm/src/temporal.rs#L102)
 
 ```rust
-pub fn available(&self, u: usize, v: usize, step: u64) -> bool {
-    let edge = link(u, v);
+pub fn available(&self, edge: usize, round: u64) -> bool {
     match self {
         Self::Static => true,
-        Self::Scheduled(active) => active.get(&edge).map_or(true, |&(period, phase)| step % period == phase),
-        Self::Interval(removable) => {
-            // Alternate an absent cycle edge with the full graph.
-            removable.is_empty() || step % 2 == 1 || removable[((step / 2) % removable.len() as u64) as usize] != edge
+        Self::Scheduled(active) => active[edge].map_or(true, |(period, phase)| round % period == phase),
+        Self::Interval { removable, seed } => {
+            if removable.is_empty() || round % 2 == 1 {
+                return true;
+            }
+            let slot = match seed {
+                None => ((round / 2) % removable.len() as u64) as usize,
+                Some(seed) => {
+                    // Derive each round independently so all port lookups see the same graph.
+                    let mut rng = Mulberry32(seed.wrapping_add((round / 2) as u32).wrapping_mul(0x9E37_79B9));
+                    (rng.next() * removable.len() as f64) as usize
+                }
+            };
+            removable[slot] != edge
         }
     }
 }
 ```
 
-`retire` — [`dma/dma-wasm/src/sim.rs:238`](../dma/dma-wasm/src/sim.rs#L238)
+`retire` — [`dma/dma-wasm/src/sim.rs:258`](../dma/dma-wasm/src/sim.rs#L258)
 
 ```rust
 fn retire(&mut self, status: &'static str, action: String, exit_port: Option<i64>, input: String, reason: &'static str) -> StepResult {
     self.agents[self.last_agent].halt = Some(reason);
-    if self.agents.iter().all(|a| a.halt.is_some()) {
+    let goal = self.goal_reached();
+    if let Some(goal) = goal {
+        self.terminated = true;
+        self.halt = Some(goal);
+    } else if self.agents.iter().all(|a| a.halt.is_some()) {
         self.terminated = true;
         self.halt = Some(if self.agents.len() == 1 { reason } else { "All agents halted" });
     }
-    StepResult { status, action, exit_port, input: Some(input), terminated: self.terminated, halt: Some(reason) }
+    StepResult { status, action, exit_port, input: Some(input), terminated: self.terminated, halt: goal.or(Some(reason)) }
 }
 ```
 
@@ -360,7 +368,7 @@ flowchart TD
 | Adversary selects destination | Manual click or heuristic adversary (pushing away from unvisited frontier via frontier_distances()). |
 | Paint vertex & move | Updates vertex colour (and whiteboard if active), moves the agent, and checks coverage/return/stop. |
 
-`row_at` — [`workbench/game-wasm/src/lib.rs:289`](../workbench/game-wasm/src/lib.rs#L289)
+`row_at` — [`workbench/game-wasm/src/lib.rs:292`](../workbench/game-wasm/src/lib.rs#L292)
 
 ```rust
 pub fn row_at(g: &Graph, chi: u128, v: u8) -> Row {
@@ -372,7 +380,7 @@ pub fn row_at(g: &Graph, chi: u128, v: u8) -> Row {
 }
 ```
 
-`answer` — [`workbench/game-wasm/src/lib.rs:900`](../workbench/game-wasm/src/lib.rs#L900)
+`answer` — [`workbench/game-wasm/src/lib.rs:903`](../workbench/game-wasm/src/lib.rs#L903)
 
 ```rust
 pub fn answer(&self, row: &Row) -> Answer {
@@ -386,7 +394,7 @@ pub fn answer(&self, row: &Row) -> Answer {
 }
 ```
 
-`options` — [`workbench/game-wasm/src/lib.rs:296`](../workbench/game-wasm/src/lib.rs#L296)
+`options` — [`workbench/game-wasm/src/lib.rs:299`](../workbench/game-wasm/src/lib.rs#L299)
 
 ```rust
 /// The neighbours the adversary may serve for the target colour `t`.
@@ -398,7 +406,7 @@ pub fn options(g: &Graph, chi: u128, v: u8, t: u8) -> Vec<u8> {
 }
 ```
 
-`auto_choice` — [`workbench/game-wasm/src/lib.rs:1166`](../workbench/game-wasm/src/lib.rs#L1166)
+`auto_choice` — [`workbench/game-wasm/src/lib.rs:1169`](../workbench/game-wasm/src/lib.rs#L1169)
 
 ```rust
 /// The automatic adversary's pick among `opts`: a visited vertex when there
@@ -414,7 +422,7 @@ pub fn auto_choice(g: &Graph, vis: u32, opts: &[u8]) -> Option<u8> {
 }
 ```
 
-`paint` — [`workbench/game-wasm/src/lib.rs:286`](../workbench/game-wasm/src/lib.rs#L286)
+`paint` — [`workbench/game-wasm/src/lib.rs:289`](../workbench/game-wasm/src/lib.rs#L289)
 
 ```rust
 pub fn paint(chi: u128, v: u8, c: u8) -> u128 {
@@ -460,7 +468,7 @@ flowchart TD
 | Check winning / losing positions | Marks terminal winning positions and propagates backward; any cycle or bad stop is a win for the adversary. |
 | Return verdict & trace | Returns either a proof of universal exploration (with longest obstruction) or a counterexample trace. |
 
-`exact_game` — [`workbench/game-wasm/src/lib.rs:968`](../workbench/game-wasm/src/lib.rs#L968)
+`exact_game` — [`workbench/game-wasm/src/lib.rs:971`](../workbench/game-wasm/src/lib.rs#L971)
 
 ```rust
 /// The exact game: every position the adversary can reach, the attractor of
@@ -471,7 +479,7 @@ pub fn exact_game(g: &Graph, rule: &Rule, cap: usize) -> Outcome {
 }
 ```
 
-`successors` — [`workbench/game-wasm/src/lib.rs:954`](../workbench/game-wasm/src/lib.rs#L954)
+`successors` — [`workbench/game-wasm/src/lib.rs:957`](../workbench/game-wasm/src/lib.rs#L957)
 
 ```rust
 fn successors(g: &Graph, p: &Pos, a: Action, terminating: bool) -> Vec<(Option<u8>, Pos)> {
@@ -489,7 +497,7 @@ fn successors(g: &Graph, p: &Pos, a: Action, terminating: bool) -> Vec<(Option<u
 }
 ```
 
-`won` — [`workbench/game-wasm/src/lib.rs:882`](../workbench/game-wasm/src/lib.rs#L882)
+`won` — [`workbench/game-wasm/src/lib.rs:885`](../workbench/game-wasm/src/lib.rs#L885)
 
 ```rust
 /// The agent has won: classic, every vertex is visited; paper model, it stopped on the start
@@ -503,7 +511,7 @@ pub fn won(&self, g: &Graph, p: &Pos) -> bool {
 }
 ```
 
-`walks` — [`workbench/game-wasm/src/lib.rs:1273`](../workbench/game-wasm/src/lib.rs#L1273)
+`walks` — [`workbench/game-wasm/src/lib.rs:1276`](../workbench/game-wasm/src/lib.rs#L1276)
 
 ```rust
 pub fn walks(g: &Graph, rule: &Rule, random: usize, budget: usize) -> Outcome {
@@ -555,7 +563,7 @@ flowchart TD
 
 - Delayed treasure becomes discoverable only once moves / ticks ≥ treasure_delay.
 - Moving treasure relocates periodically via forward, bounce, or seeded random moves before checking for a meeting.
-- Geometric search tracks honest physical discovery separately from true and false (Byzantine) reports under f2f, short-range, or wireless communication.
+- Geometric search tracks honest physical discovery separately from confirmed and unverified claims under face-to-face, range, sender/receiver, or wireless communication.
 
 | Step | What happens |
 | --- | --- |
@@ -565,7 +573,7 @@ flowchart TD
 | Found treasure or double N | Halts on capture; otherwise advances the phase to 2N when the current sequence ends. |
 | Geometric search run | Simulates up to 16 agents with distinct speeds on the 1D line or 2D plane. |
 | Advance agents & target | Executes simultaneous unit substeps along cow-path or square-spiral routes (or seeded Byzantine walk). |
-| Observe & communicate | Checks physical discovery and delivers sightings under f2f, short-range, or wireless communication. |
+| Observe & communicate | Checks physical discovery and delivers sightings under face-to-face, range, sender/receiver, or wireless communication. |
 
 `step` — [`treasure/treasure-wasm/src/hunt.rs:251`](../treasure/treasure-wasm/src/hunt.rs#L251)
 
@@ -646,11 +654,11 @@ fn move_treasure(&mut self, index: u64, mode: MoveMode) {
 }
 ```
 
-`run` — [`treasure/treasure-wasm/src/geometric.rs:266`](../treasure/treasure-wasm/src/geometric.rs#L266)
+`run` — [`treasure/treasure-wasm/src/geometric.rs:328`](../treasure/treasure-wasm/src/geometric.rs#L328)
 
 ```rust
 /// `cmd geometric`: domain line|plane, treasure x or x,y, speeds 1,2,... (one
-/// per agent), communication f2f|sr|wireless, radius (sr, default 2), faults
+/// per agent), communication f2f|sr|range|wireless, radius (range, default 2), faults
 /// as above, and count/max (ticks, default 256, at most 100000).
 pub(crate) fn run(request: &Request) -> Result<String, String> {
     let options = &request.geometric;
@@ -659,49 +667,48 @@ pub(crate) fn run(request: &Request) -> Result<String, String> {
         "plane" => Domain::Plane,
         _ => return Err("domain: expected line or plane".into()),
     };
-    let communication = match options.communication.as_deref().unwrap_or("f2f") {
-        "f2f" => Communication::FaceToFace,
-        "sr" => {
-            Communication::ShortRange(options.radius.as_deref().unwrap_or("2").parse().map_err(|_| "radius: expected a nonnegative integer")?)
-        }
-        "wireless" => Communication::Wireless,
-        _ => return Err("communication: expected f2f, sr, or wireless".into()),
-    };
-    if options.radius.is_some() && !matches!(communication, Communication::ShortRange(_)) {
-        return Err("radius requires communication sr".into());
-    }
     let target = domain.point(request.treasure.as_deref().ok_or("geometric search requires a treasure coordinate")?)?;
     let speeds: Result<Vec<u8>, _> = options.speeds.as_deref().unwrap_or("1").split(',').map(|s| s.trim().parse()).collect();
     let speeds = speeds
         .ok()
         .filter(|s| s.len() <= 16 && s.iter().all(|v| (1..=32).contains(v)))
         .ok_or("speeds: expected 1 to 16 comma-separated speeds in 1..=32")?;
+    let mode = options.communication.as_deref().unwrap_or("f2f");
+    let communication = match mode {
+        "f2f" => Communication::FaceToFace,
+        "sr" if options.radius.is_none() => Communication::SenderReceiver(
+            options.sender.as_deref().unwrap_or("0").parse::<usize>().ok().filter(|&id| id < speeds.len())
+                .ok_or("sender: expected an agent ID")?
+        ),
+        "range" | "radius" | "sr" => Communication::Range(
+            options.radius.as_deref().unwrap_or("2").parse().map_err(|_| "radius: expected a nonnegative integer")?
+        ),
+        "wireless" => Communication::Wireless,
+        _ => return Err("communication: expected f2f, sr, range, or wireless".into()),
+    };
+    if options.radius.is_some() && !matches!(communication, Communication::Range(_)) {
+        return Err("radius requires communication range".into());
+    }
+    if options.sender.is_some() && !matches!(communication, Communication::SenderReceiver(_)) {
+        return Err("sender requires communication sr".into());
+    }
     let fault_text = options.faults.as_deref().unwrap_or("none");
     let fault = Fault::parse(fault_text, speeds.len())?;
     let max_speed = *speeds.iter().max().unwrap();
-    let mut search = Search { domain, communication, target, agents: speeds.into_iter().map(Agent::new).collect(), first_found: None, ticks: 0 };
+    let mut search = Search { domain, communication, target, agents: speeds.into_iter().map(Agent::new).collect(), first_found: None, verified: BTreeSet::new(), ticks: 0 };
     if let Fault::Byzantine(id, seed) = fault {
         search.agents[id].byzantine = Some(seed);
     }
 
     let motion = request.motion(TreasureMotion::default());
-    if let Fault::Crash(id, 0) = fault {
-        search.agents[id].crashed = true;
-    }
+    search.crash(fault);
     search.observe(motion.delay == 0, 0);
     let budget = request.count.unwrap_or(256).min(100_000);
     while search.ticks < budget && !search.finished() {
-        if let Fault::Crash(id, tick) = fault {
-            if tick == search.ticks {
-                search.agents[id].crashed = true;
-            }
-        }
-        if !search.agents.iter().any(Agent::honest_live) || search.finished() {
-            break;
-        }
         for substep in 1..=max_speed {
             for (id, agent) in search.agents.iter_mut().enumerate() {
-                if !agent.crashed && substep <= agent.speed {
+                agent.previous = agent.position;
+                if substep <= agent.speed {
                     agent.advance(domain, id);
                 }
             }
@@ -712,7 +719,11 @@ pub(crate) fn run(request: &Request) -> Result<String, String> {
         }
         search.ticks += 1;
         if !search.finished() {
+            search.crash(fault);
             search.move_target(motion, request.seed.unwrap_or(1));
+            for agent in &mut search.agents {
+                agent.previous = agent.position;
+            }
             search.observe(search.ticks >= motion.delay, 0);
         }
     }
@@ -720,15 +731,15 @@ pub(crate) fn run(request: &Request) -> Result<String, String> {
 }
 ```
 
-`advance` — [`treasure/treasure-wasm/src/geometric.rs:159`](../treasure/treasure-wasm/src/geometric.rs#L159)
+`advance` — [`treasure/treasure-wasm/src/geometric.rs:184`](../treasure/treasure-wasm/src/geometric.rs#L184)
 
 ```rust
 fn advance(&mut self, domain: Domain, id: usize) {
     self.distance += 1;
     self.position = match self.byzantine {
         None => self.route.next(domain, id, self.position),
-        Some(seed) => {
-            let roll = mix(seed ^ mix(self.distance as u32)) as usize;
+        Some(fault) => {
+            let roll = mix(fault.seed ^ mix(self.distance as u32)) as usize;
             let (dx, dy) = match domain {
                 Domain::Line => DIRECTIONS[2 * (roll % 2)],
                 Domain::Plane => DIRECTIONS[roll % 4],
@@ -739,36 +750,48 @@ fn advance(&mut self, domain: Domain, id: usize) {
 }
 ```
 
-`observe` — [`treasure/treasure-wasm/src/geometric.rs:189`](../treasure/treasure-wasm/src/geometric.rs#L189)
+`observe` — [`treasure/treasure-wasm/src/geometric.rs:226`](../treasure/treasure-wasm/src/geometric.rs#L226)
 
 ```rust
 fn observe(&mut self, active: bool, substep: u8) {
     if active {
         for (i, agent) in self.agents.iter_mut().enumerate() {
-            if agent.honest_live() && agent.position == self.target {
-                agent.located = true;
+            if !agent.honest_live() {
+                continue;
+            }
+            if agent.position == self.target {
+                agent.located = Some(self.target);
+                self.verified.insert(self.target);
                 self.first_found.get_or_insert((i, self.ticks, substep, self.target));
+            } else if agent.heard == Some(agent.position) {
+                agent.heard = None;
             }
         }
     }
-    // A reported sighting is distinct from personal discovery. Direct reports from
-    // discoverers and Byzantine agents are delivered to receivers within range.
-    for i in 0..self.agents.len() {
-        let source = &self.agents[i];
-        let false_report = source.byzantine.is_some();
-        if source.crashed || !(source.located || false_report) {
-            continue;
+    // Agents forward coordinates over face-to-face meetings and check
+    // sightings by visiting coordinates along their own routes. Snapshot
+    // outgoing reports so a new claim can be relayed on a later substep.
+    let gossip = matches!(self.communication, Communication::FaceToFace);
+    let mut incoming = [None; 16];
+    for (i, source) in self.agents.iter().enumerate() {
+        let Some(claim) = source.report(gossip) else { continue };
+        for (j, receiver) in self.agents.iter().enumerate() {
+            if i != j && receiver.honest_live() && self.communication.reaches(i, source, receiver) {
+                // The score records truth independently of the receiver.
+                // The receiver sees only the coordinate, from any sender.
+                let verified = self.verified.contains(&claim);
+                let (heard, any_true, any_false) = incoming[j].get_or_insert((claim, false, false));
+                *heard = claim;
+                *any_true |= verified;
+                *any_false |= !verified;
+            }
         }
-        let position = source.position;
-        for (j, receiver) in self.agents.iter_mut().enumerate() {
-            if i == j || !receiver.honest_live() || !self.communication.reaches(position, receiver.position) {
-                continue;
-            }
-            if false_report {
-                receiver.received_false_report = true;
-            } else {
-                receiver.received_report = true;
-            }
+    }
+    for (agent, report) in self.agents.iter_mut().zip(incoming) {
+        if let Some((claim, verified, unverified)) = report {
+            agent.heard = Some(claim);
+            agent.received_report |= verified;
+            agent.received_false_report |= unverified;
         }
     }
 }

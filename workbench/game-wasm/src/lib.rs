@@ -197,11 +197,14 @@ impl Graph {
                         edges.push((u, v));
                     }
                 } else if adj[u as usize] >> v & 1 == 0 || adj[v as usize] >> u & 1 == 0 {
+                    let (lo, hi) = (u.min(v), u.max(v));
+                    if adj[lo as usize] >> hi & 1 == 0 {
+                        edges.push((lo, hi));
+                    }
                     adj[u as usize] |= 1 << v;
                     adj[v as usize] |= 1 << u;
                     rev[v as usize] |= 1 << u;
                     rev[u as usize] |= 1 << v;
-                    edges.push((u.min(v), u.max(v)));
                 }
             }
         }
@@ -1957,6 +1960,16 @@ mod tests {
     use super::*;
 
     const SKETCH1: &str = "17 0 0-1,1-2,0-2,0-3,2-3,0-4,4-5,3-6,4-6,5-6,5-7,6-8,7-8,5-9,9-14,9-15,9-10,10-16,5-10,9-11,10-11,5-11,7-11,11-12,11-13,12-13";
+
+    #[test]
+    fn a_mixed_edge_is_listed_once_and_traversable_both_ways() {
+        for edges in ["0->1,1-0", "1-0,0->1"] {
+            let graph = Graph::parse(&format!("2 0 {edges}")).unwrap();
+            assert_eq!(graph.edges, [(0, 1)]);
+            assert_eq!(graph.neighbours(0).collect::<Vec<_>>(), [1]);
+            assert_eq!(graph.neighbours(1).collect::<Vec<_>>(), [0]);
+        }
+    }
 
     fn rule(k: u8, f: &str) -> Rule {
         Rule { k, table: Map::default(), default: Formula::parse(f), terminating: false }

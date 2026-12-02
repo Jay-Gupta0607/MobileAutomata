@@ -1,6 +1,6 @@
-//! Availability is sampled at the zero-based activation index. Port labels stay fixed.
+//! Availability is sampled at the zero-based round. Port labels stay fixed.
 
-use crate::graph::Graph;
+use crate::graph::{Graph, Mulberry32};
 use std::collections::{BTreeMap, BTreeSet};
 
 type Link = (usize, usize);
@@ -9,8 +9,8 @@ type Link = (usize, usize);
 pub enum Dynamics {
     #[default]
     Static,
-    Scheduled(BTreeMap<Link, (u64, u64)>),
-    Interval(Vec<Link>),
+    Scheduled(Vec<Option<(u64, u64)>>),
+    Interval { removable: Vec<usize>, seed: Option<u32> },
 }
 
 fn link(u: usize, v: usize) -> Link {
@@ -50,18 +50,29 @@ impl Dynamics {
                         return Err(format!("temporal: duplicate schedule for edge {edge}"));
                     }
                 }
-                Ok(Self::Scheduled(active))
+                Ok(Self::Scheduled(graph.edges.iter().map(|e| active.get(&link(e.u, e.v)).copied()).collect()))
             }
-            "1-interval" if schedules.is_empty() => {
+            mode if schedules.is_empty() && (mode == "1-interval" || mode.starts_with("1-interval:")) => {
+                let seed = mode.split_once(':').map(|(_, seed)| seed.parse::<u32>()).transpose()
+                    .map_err(|_| "dynamics: 1-interval seed must be a nonnegative 32-bit integer")?;
                 // Preserve a spanning forest of bidirectional links and keep every directed
                 // edge. Removing another bidirectional link preserves all directed paths.
-                let undirected: BTreeSet<Link> = graph.edges.iter().filter(|e| !e.directed).map(|e| link(e.u, e.v)).collect();
+                let mut undirected: Vec<_> = graph.edges.iter().enumerate()
+                    .filter(|(_, e)| !e.directed).map(|(i, e)| (link(e.u, e.v), i)).collect();
+                undirected.sort_unstable();
+                if let Some(seed) = seed {
+                    let mut rng = Mulberry32(seed);
+                    for i in (1..undirected.len()).rev() {
+                        let j = (rng.next() * (i + 1) as f64) as usize;
+                        undirected.swap(i, j);
+                    }
+                }
                 let mut components: Vec<_> = (0..graph.n).collect();
                 let mut removable = Vec::new();
-                for (u, v) in undirected {
+                for ((u, v), edge) in undirected {
                     let (a, b) = (root(&mut components, u), root(&mut components, v));
                     if a == b {
-                        removable.push((u, v));
+                        removable.push(edge);
                     } else {
                         components[a] = b;
                     }
@@ -74,9 +85,9 @@ impl Dynamics {
                 if (1..graph.n).any(|v| root(&mut components, v) != first) {
                     return Err("dynamics 1-interval requires a connected underlying graph".into());
                 }
-                Ok(Self::Interval(removable))
+                Ok(Self::Interval { removable, seed })
             }
-            _ => Err("dynamics: use static, 1-interval, or temporal with an edge schedule".into()),
+            _ => Err("dynamics: use static, 1-interval[:seed], or temporal with an edge schedule".into()),
         }
     }
 
@@ -84,18 +95,27 @@ impl Dynamics {
         match self {
             Self::Static => "static",
             Self::Scheduled(_) => "temporal",
-            Self::Interval(_) => "1-interval",
+            Self::Interval { .. } => "1-interval",
         }
     }
 
-    pub fn available(&self, u: usize, v: usize, step: u64) -> bool {
-        let edge = link(u, v);
+    pub fn available(&self, edge: usize, round: u64) -> bool {
         match self {
             Self::Static => true,
-            Self::Scheduled(active) => active.get(&edge).map_or(true, |&(period, phase)| step % period == phase),
-            Self::Interval(removable) => {
-                // Alternate an absent cycle edge with the full graph.
-                removable.is_empty() || step % 2 == 1 || removable[((step / 2) % removable.len() as u64) as usize] != edge
+            Self::Scheduled(active) => active[edge].map_or(true, |(period, phase)| round % period == phase),
+            Self::Interval { removable, seed } => {
+                if removable.is_empty() || round % 2 == 1 {
+                    return true;
+                }
+                let slot = match seed {
+                    None => ((round / 2) % removable.len() as u64) as usize,
+                    Some(seed) => {
+                        // Derive each round independently so all port lookups see the same graph.
+                        let mut rng = Mulberry32(seed.wrapping_add((round / 2) as u32).wrapping_mul(0x9E37_79B9));
+                        (rng.next() * removable.len() as f64) as usize
+                    }
+                };
+                removable[slot] != edge
             }
         }
     }
@@ -113,10 +133,10 @@ mod tests {
             assert!(Dynamics::parse(&g, None, &[bad.into()]).is_err(), "{bad}");
         }
         let d = Dynamics::parse(&g, Some("temporal"), &["0-1:3:1".into()]).unwrap();
-        assert!(!d.available(1, 0, 0));
-        assert!(d.available(1, 0, 1));
-        assert!(d.available(1, 0, 4));
-        assert!(d.available(1, 2, 0));
+        assert!(!d.available(0, 0));
+        assert!(d.available(0, 1));
+        assert!(d.available(0, 4));
+        assert!(d.available(1, 0));
     }
 
     #[test]
@@ -125,8 +145,45 @@ mod tests {
         let g = graph::from_edge_list(4, &links, LayoutHint::Line, None, 0);
         let d = Dynamics::parse(&g, Some("1-interval"), &[]).unwrap();
         for tick in 0..12 {
-            assert!(d.available(0, 1, tick) && d.available(0, 2, tick) && d.available(1, 3, tick));
-            assert_eq!(links.iter().filter(|&&(u, v)| !d.available(u, v, tick)).count(), usize::from(tick % 2 == 0));
+            assert!(d.available(0, tick) && d.available(1, tick) && d.available(3, tick));
+            assert_eq!((0..links.len()).filter(|&i| !d.available(i, tick)).count(), usize::from(tick % 2 == 0));
         }
     }
+
+    #[test]
+    fn interval_removes_only_one_edge_even_with_shared_endpoints() {
+        let g = graph::build("custom", &[("n".into(), 3)],
+            "0.0-1.0,0.1-1.1,0.2->1.2,0.3-2.0,1.3-2.1").unwrap();
+        let d = Dynamics::parse(&g, Some("1-interval"), &[]).unwrap();
+        assert_eq!((0..5).filter(|&edge| !d.available(edge, 0)).collect::<Vec<_>>(), [1]);
+        assert_eq!(g.adj[0].iter().map(|half| half.edge).collect::<Vec<_>>(), [0, 1, 2, 3]);
+    }
+
+    #[test]
+    fn seeded_interval_schedules_are_reproducible_and_preserve_connectivity() {
+        let links: Vec<_> = (0..6).flat_map(|u| (u + 1..6).map(move |v| (u, v))).collect();
+        let g = graph::from_edge_list(6, &links, LayoutHint::Line, None, 0);
+        let schedule = |seed: u32| {
+            let d = Dynamics::parse(&g, Some(&format!("1-interval:{seed}")), &[]).unwrap();
+            (0..32).map(|round| {
+                let mut components: Vec<_> = (0..g.n).collect();
+                let mut missing = Vec::new();
+                for (i, &(u, v)) in links.iter().enumerate() {
+                    if d.available(i, round) {
+                        let (a, b) = (root(&mut components, u), root(&mut components, v));
+                        components[a] = b;
+                    } else {
+                        missing.push(i);
+                    }
+                }
+                let first = root(&mut components, 0);
+                assert!((1..g.n).all(|u| root(&mut components, u) == first));
+                assert_eq!(missing.len(), usize::from(round % 2 == 0));
+                missing
+            }).collect::<Vec<_>>()
+        };
+        assert_eq!(schedule(123), schedule(123));
+        assert_ne!(schedule(123), schedule(456));
+    }
+
 }

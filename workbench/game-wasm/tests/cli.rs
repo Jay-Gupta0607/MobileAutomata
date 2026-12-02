@@ -523,3 +523,14 @@ fn whiteboard_reads_writes_and_saturates_without_altering_colour_rows() {
     assert!(stdout(&visit).contains("\"values\":[0,3]"));
     assert_eq!(code(&run(&["play", "--graph", "2 0 0-1", "--whiteboard", "17"])), 64);
 }
+
+#[test]
+fn table_files_cannot_inject_request_keys() {
+    for text in [" end # close\ncap 12000000\n", "table\n", "walks 99999\n", "budget\n", "0.10 1>0\rmodel paper\n"] {
+        let table = Temp::new("unsafe-table.txt", text);
+        let out = run(&["exact", "--graph", PATH4, "--cap", "1000", "--table", table.path(), "--request"]);
+        assert_eq!(code(&out), 64, "{text:?}");
+        assert!(stdout(&out).is_empty());
+        assert!(stderr(&out).contains("--table line 1"), "{}", stderr(&out));
+    }
+}

@@ -81,6 +81,7 @@ fn parse(input: &str) -> Request {
             "domain" => r.geometric.domain = Some(val.to_string()),
             "communication" => r.geometric.communication = Some(val.to_string()),
             "radius" => r.geometric.radius = Some(val.to_string()),
+            "sender" => r.geometric.sender = Some(val.to_string()),
             "speeds" => r.geometric.speeds = Some(val.to_string()),
             "faults" => r.geometric.faults = Some(val.to_string()),
             "sequence" => r.sequence = Some(val.to_string()),
@@ -317,7 +318,7 @@ pub fn handle(input: &str) -> String {
         return err(b);
     }
     if r.cmd != "geometric" && r.geometric.present() {
-        return err("domain, communication, radius, speeds and faults require cmd geometric");
+        return err("domain, communication, radius, sender, speeds and faults require cmd geometric");
     }
     if !matches!(r.cmd.as_str(), "build" | "place" | "geometric") && (r.treasure_delay.is_some() || r.treasure_move.is_some()) {
         return err("treasure_delay and treasure_move apply to build, place and geometric");

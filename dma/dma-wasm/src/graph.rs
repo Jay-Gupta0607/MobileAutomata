@@ -16,6 +16,7 @@ pub struct Edge {
 /// `neighbor`, entering it by `neighbor_port`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Half {
+    pub edge: usize,
     pub neighbor: usize,
     pub port: usize,
     pub neighbor_port: usize,
@@ -175,8 +176,9 @@ pub fn from_edge_list(n: usize, edges: &[(usize, usize)], hint: LayoutHint, posi
         }
         let pu = adj[a].len();
         let pv = adj[b].len();
-        adj[a].push(Half { neighbor: b, port: pu, neighbor_port: pv });
-        adj[b].push(Half { neighbor: a, port: pv, neighbor_port: pu });
+        let edge = built.len();
+        adj[a].push(Half { edge, neighbor: b, port: pu, neighbor_port: pv });
+        adj[b].push(Half { edge, neighbor: a, port: pv, neighbor_port: pu });
         built.push(Edge { u: a, v: b, port_u: pu, port_v: pv, directed: false });
     }
     Graph { n, edges: built, adj, hint, positions, root }
@@ -193,10 +195,10 @@ pub fn from_ported_edges(n: usize, edges: Vec<Edge>, hint: LayoutHint, positions
         }
         s[idx] = Some(h);
     };
-    for e in &edges {
-        put(e.u, e.port_u, Half { neighbor: e.v, port: e.port_u, neighbor_port: e.port_v });
+    for (edge, e) in edges.iter().enumerate() {
+        put(e.u, e.port_u, Half { edge, neighbor: e.v, port: e.port_u, neighbor_port: e.port_v });
         if !e.directed {
-            put(e.v, e.port_v, Half { neighbor: e.u, port: e.port_v, neighbor_port: e.port_u });
+            put(e.v, e.port_v, Half { edge, neighbor: e.u, port: e.port_v, neighbor_port: e.port_u });
         }
     }
     let adj = slots.into_iter().map(|s| s.into_iter().flatten().collect()).collect();
@@ -506,7 +508,7 @@ mod tests {
     #[test]
     fn custom_ports() {
         let g = build("custom", &[("n".into(), 3)], "0.1-1.0,1.1-2.0,2.1-0.0").unwrap();
-        assert_eq!(g.adj[0][0], Half { neighbor: 2, port: 0, neighbor_port: 1 });
+        assert_eq!(g.adj[0][0], Half { edge: 2, neighbor: 2, port: 0, neighbor_port: 1 });
         assert!(build("custom", &[("n".into(), 3)], "0-1,1.0-2.0").is_err());
         assert!(build("custom", &[("n".into(), 3)], "0-5").is_err());
     }

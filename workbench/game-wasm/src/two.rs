@@ -485,6 +485,7 @@ pub struct Trace2 {
     pub repeat_at: Option<usize>,
     pub end: Pos2,
     crashed: Option<u8>,
+    byzantine: Option<u8>,
     board: Option<(u8, [u16; MAXN])>,
     /// the last position has no agent that can act and the agents have not both stopped
     pub stuck: bool,
@@ -540,7 +541,7 @@ fn trace_of(g: &Graph, chain: &[Pos2], repeat_at: Option<usize>, m: Model) -> Tr
     let steps: Vec<Step2> = (0..chain.len().saturating_sub(1)).map(|w| step_between(g, &chain[w], &chain[w + 1], m)).collect();
     let end = *chain.last().unwrap();
     let stuck = !over(&end) && repeat_at.is_none() && matches!(successors_pos(g, &end, m), Ok(v) if v.is_empty());
-    Trace2 { steps, repeat_at, end, stuck, crashed: None, board: None }
+    Trace2 { steps, repeat_at, end, stuck, crashed: None, byzantine: None, board: None }
 }
 
 pub(crate) fn root(g: &Graph) -> Pos2 {
@@ -556,8 +557,9 @@ pub fn exact_game2(g: &Graph, cap: usize) -> Outcome2 {
 
 pub fn exact_game_m(g: &Graph, cap: usize, m: Model) -> Outcome2 {
     exact_game_with(
-        cap, m, root(g), |p| *p, |p| won(g, p), |p| successors_pos(g, p, m),
-        |chain, repeat_at| trace_of(g, chain, repeat_at, m),
+        cap, m, root(g), |p| *p, |p| over(p), |p| won(g, p), false,
+        |p| Ok(successors_pos(g, p, m)?.into_iter().map(|q| (q, 0)).collect()),
+        |chain, repeat_at, _| trace_of(g, chain, repeat_at, m),
     )
 }
 
@@ -566,9 +568,11 @@ fn exact_game_with<S: Copy + Eq + std::hash::Hash>(
     m: Model,
     start: S,
     position: impl Fn(&S) -> Pos2,
+    terminal: impl Fn(&S) -> bool,
     wins: impl Fn(&S) -> bool,
-    successors: impl Fn(&S) -> Result<Vec<S>, Obs2>,
-    trace: impl Fn(&[S], Option<usize>) -> Trace2,
+    fair: bool,
+    successors: impl Fn(&S) -> Result<Vec<(S, u8)>, Obs2>,
+    trace: impl Fn(&[S], Option<usize>, &[usize]) -> Trace2,
 ) -> Outcome2 {
     let mut states = vec![start];
     let mut index: Map<S, u32> = Map::default();
@@ -576,10 +580,11 @@ fn exact_game_with<S: Copy + Eq + std::hash::Hash>(
     let mut parent: Vec<u32> = vec![0];
     let mut succ_start: Vec<u32> = vec![0];
     let mut succ: Vec<u32> = Vec::new();
+    let mut progress = Vec::new();
     let mut i = 0usize;
     while i < states.len() {
         let p = states[i];
-        if !over(&position(&p)) {
+        if !terminal(&p) {
             match successors(&p) {
                 Err(o) => {
                     let mut chain = vec![i as u32];
@@ -590,10 +595,10 @@ fn exact_game_with<S: Copy + Eq + std::hash::Hash>(
                     }
                     chain.reverse();
                     let ps: Vec<S> = chain.iter().map(|&c| states[c as usize]).collect();
-                    return Outcome2::Undefined { row: o.text(m.need()), path: trace(&ps, None) };
+                    return Outcome2::Undefined { row: o.text(m.need()), path: trace(&ps, None, &[]) };
                 }
                 Ok(list) => {
-                    for q in list {
+                    for (q, credit) in list {
                         let j = match index.get(&q) {
                             Some(&j) => j,
                             None => {
@@ -608,6 +613,9 @@ fn exact_game_with<S: Copy + Eq + std::hash::Hash>(
                             }
                         };
                         succ.push(j);
+                        if fair {
+                            progress.push(credit);
+                        }
                     }
                 }
             }
@@ -631,6 +639,40 @@ fn exact_game_with<S: Copy + Eq + std::hash::Hash>(
             pred[fill[j] as usize] = p as u32;
             fill[j] += 1;
         }
+    }
+    if fair {
+        let path = |mut at: u32| {
+            let mut chain = vec![at];
+            while at != 0 {
+                at = parent[at as usize];
+                chain.push(at);
+            }
+            chain.reverse();
+            chain
+        };
+        let leaf = |i: usize| succ_start[i] == succ_start[i + 1];
+        let witness = if let Some(i) = (0..n).find(|&i| leaf(i) && !wins(&states[i])) {
+            Some((path(i as u32), None, vec![]))
+        } else {
+            fair_cycles::find(&succ_start, &succ, &progress, &pred_start, &pred).map(|cycle| {
+                let mut chain = path(cycle[0].0);
+                let repeat_at = chain.len() - 1;
+                chain.extend(cycle.iter().map(|&(_, e)| succ[e]));
+                let ordinals = cycle.iter().map(|&(u, e)| e - succ_start[u as usize] as usize).collect();
+                (chain, Some(repeat_at), ordinals)
+            })
+        };
+        if let Some((chain, repeat_at, ordinals)) = witness {
+            let chain: Vec<_> = chain.into_iter().map(|i| states[i as usize]).collect();
+            return Outcome2::Fails { positions: n, method: "exact game".into(), trace: trace(&chain, repeat_at, &ordinals) };
+        }
+        // A fair winning game can have no finite upper bound on schedule delays.
+        // Any reachable winning terminal then serves as the successful example.
+        if let Some(end) = states.iter().position(wins) {
+            let chain: Vec<_> = path(end as u32).into_iter().map(|i| states[i as usize]).collect();
+            return Outcome2::Explores { positions: n, trace: trace(&chain, None, &[]) };
+        }
+        unreachable!("a finite game has a terminal state or a fair cycle");
     }
     let mut remaining: Vec<u32> = (0..n).map(|p| succ_start[p + 1] - succ_start[p]).collect();
     let mut win = vec![false; n];
@@ -662,12 +704,12 @@ fn exact_game_with<S: Copy + Eq + std::hash::Hash>(
     if win[0] {
         let mut chain = vec![states[0]];
         let mut at = 0u32;
-        while !over(&position(&states[at as usize])) {
+        while !terminal(&states[at as usize]) {
             let next = succs(at).into_iter().max_by_key(|&j| rank[j as usize]).unwrap();
             chain.push(states[next as usize]);
             at = next;
         }
-        return Outcome2::Explores { positions: n, trace: trace(&chain, None) };
+        return Outcome2::Explores { positions: n, trace: trace(&chain, None, &[]) };
     }
     // a trapping play: stay among losing positions, prefer a step that visits something new, until a position repeats
     let mut chain = vec![states[0]];
@@ -679,8 +721,8 @@ fn exact_game_with<S: Copy + Eq + std::hash::Hash>(
         }
         seen.insert(at, chain.len() - 1);
         let p = position(&states[at as usize]);
-        if over(&p) {
-            break None; // both stopped, in the wrong place
+        if terminal(&states[at as usize]) {
+            break None; // stopped without meeting the goal
         }
         let mut choice: Option<u32> = None;
         for j in succs(at) {
@@ -703,7 +745,7 @@ fn exact_game_with<S: Copy + Eq + std::hash::Hash>(
             }
         }
     };
-    Outcome2::Fails { positions: n, method: "exact game".into(), trace: trace(&chain, repeat_at) }
+    Outcome2::Fails { positions: n, method: "exact game".into(), trace: trace(&chain, repeat_at, &[]) }
 }
 
 /// One play under an adversary that prefers the vertices in `pref` (a vertex not listed comes last, the smaller
@@ -788,10 +830,20 @@ pub(crate) fn step_json2(s: &Step2) -> String {
     )
 }
 
+impl Trace2 {
+    fn finished(&self) -> bool {
+        (0..2).all(|id| Some(id) == self.byzantine || self.end.stopped(id))
+    }
+
+    fn exempt(&self) -> Option<u8> {
+        self.crashed.or(self.byzantine)
+    }
+}
+
 fn trace_json2(g: &Graph, t: &Trace2) -> String {
     let steps: Vec<String> = t.steps.iter().map(step_json2).collect();
-    let stopped_at = if over(&t.end) {
-        match t.crashed {
+    let stopped_at = if t.finished() {
+        match t.exempt() {
             Some(id) => t.end.at(1 - id).to_string(),
             None if t.end.a == t.end.b => t.end.a.to_string(),
             _ => "null".to_string(),
@@ -824,7 +876,7 @@ fn trace_json2(g: &Graph, t: &Trace2) -> String {
 /// Why a play ended badly: `never_stops`, `stopped_early`, `stopped_off_start`, or `stuck` (neither agent can act).
 fn fail_reason2(g: &Graph, t: &Trace2) -> &'static str {
     let e = &t.end;
-    if over(e) {
+    if t.finished() {
         if e.vis != g.full() {
             "stopped_early"
         } else {
@@ -839,7 +891,7 @@ fn fail_reason2(g: &Graph, t: &Trace2) -> &'static str {
 
 fn indicators2(g: &Graph, t: &Trace2) -> String {
     let e = &t.end;
-    format!("{{\"visited_all\":{},\"stopped\":{},\"stopped_at_start\":{}}}", e.vis == g.full(), over(e), over(e) && (t.crashed == Some(0) || e.a == g.s) && (t.crashed == Some(1) || e.b == g.s))
+    format!("{{\"visited_all\":{},\"stopped\":{},\"stopped_at_start\":{}}}", e.vis == g.full(), t.finished(), t.finished() && (0..2).all(|id| Some(id) == t.exempt() || e.at(id) == g.s))
 }
 
 fn outcome_json2(g: &Graph, o: &Outcome2) -> String {
@@ -1126,7 +1178,7 @@ mod tests {
     fn failures_are_reported_with_their_reason() {
         let g = graph(3, 0, &[(0, 1), (1, 2)]);
         let end = |a: u8, b: u8, ta: bool, tb: bool, vis: u32| Pos2 { chi: 0, a, b, ta, tb, vis };
-        let trace = |end: Pos2, repeat_at: Option<usize>, stuck: bool| Trace2 { steps: vec![], repeat_at, end, stuck, crashed: None, board: None };
+        let trace = |end: Pos2, repeat_at: Option<usize>, stuck: bool| Trace2 { steps: vec![], repeat_at, end, stuck, crashed: None, byzantine: None, board: None };
         // both stopped on the start with a vertex unvisited
         let early = trace(end(0, 0, true, true, 0b011), None, false);
         assert_eq!(fail_reason2(&g, &early), "stopped_early");
@@ -1332,6 +1384,9 @@ mod tests {
         }
     }
 }
+
+#[path = "fair_cycles.rs"]
+mod fair_cycles;
 
 #[path = "two_variants.rs"]
 mod variants;

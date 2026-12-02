@@ -38,7 +38,7 @@ fn geometric_cli_supports_line_plane_speeds_and_each_communication_model() {
 #[test]
 fn faults_crash_or_send_false_reports_without_faking_a_discovery() {
     let output = run("cmd geometric\ntreasure 1\nspeeds 1,2\ncount 1\nfaults crash:0:0\n---\ncmd geometric\ntreasure 1000\nspeeds 1,2\ncount 1\nfaults byzantine:0:7\ncommunication wireless\n---\ncmd geometric\ntreasure 1\nfaults crash:1:0");
-    assert!(output[0].contains("\"distance\":0,\"crashed\":true"));
+    assert!(output[0].contains("\"distance\":1,\"crashed\":true"));
     assert!(output[0].contains("\"found\":false"));
     assert!(output[1].contains("\"byzantine\":true"));
     assert!(output[1].contains("\"receivedFalseReport\":true"));

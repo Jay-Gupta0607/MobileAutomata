@@ -57,3 +57,11 @@ fn agents_share_pebbles_in_round_robin_order_and_reset_to_their_starts() {
     assert!(output[4].contains("\"cur\":2,\"start\":2,\"entry\":null,\"carried\":1"));
     assert!(output[4].contains("\"pebbles\":[]"));
 }
+
+#[test]
+fn starts_infer_team_size_and_directed_presets_warn() {
+    let output = run("cmd build\ngraph custom\ngraph.n 2\nedges 0.0->1.0,1.0->0.0\nstarts 0,1\nsvg 0");
+    assert!(output[0].contains("\"agents\":[{\"cur\":0,\"start\":0"));
+    assert!(output[0].contains("{\"cur\":1,\"start\":1"));
+    assert!(output[0].contains("Standard strategy presets assume undirected graphs"));
+}

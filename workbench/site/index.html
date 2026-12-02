@@ -277,7 +277,7 @@ body.notools #toolbar { display: none !important; }
       <summary><span class="chev" data-icon="chevron" data-size="14"></span>Scheduler</summary>
       <div class="wb-sec-body">
         <div class="wb-field">
-          <div class="wb-field-top"><label for="opt-timing" title="Two-agent scheduling: synchronous snapshot or asynchronous interleaving">Timing (2-agent)</label><select id="opt-timing" style="width:120px"><option value="sync" selected>Sync</option><option value="async">Async</option></select></div>
+          <div class="wb-field-top"><label for="opt-timing" title="Two-agent scheduling: synchronous snapshot or asynchronous interleaving">Timing (2-agent)</label><select id="opt-timing" style="width:120px"><option value="auto" selected>Rule default</option><option value="sync">Sync</option><option value="async">Async</option></select></div>
         </div>
       </div>
     </details>
@@ -840,7 +840,7 @@ const state = {
   k: 5, nodes: [], edges: [], dirEdges: new Set(), start: 0, mode: 'node', edgeFrom: null, drag: null,
   agents: 1, back: null,
   twoRule: 'a2c5',
-  directed: false, timing: 'sync', faults: '', whiteboard: 0,
+  directed: false, timing: 'auto', faults: '', whiteboard: 0,
   table: new Map(),
   def: 'none', sweep: [0, 4, 0],
   algo: null,
@@ -1206,12 +1206,14 @@ function usesStop() {
   return state.tableStops || !!(state.algo && state.algo.stops);
 }
 function defaultName() { return state.def === 'sweep' ? `sweep:${state.sweep.join(',')}` : state.def; }
+function timingOption(value) { return value === 'sync' || value === 'async' ? value : 'auto'; }
 function requestText(cmd, extra) {
   const optLines = () => {
     let o = '';
     if (state.directed) o += 'directed 1\n';
+    if (state.agents === 2 && !['exact', 'play'].includes(cmd)) return o;
     if (state.whiteboard > 0) o += `whiteboard ${state.whiteboard}\n`;
-    if (state.agents === 2 && state.timing === 'async') o += 'timing async\n';
+    if (state.agents === 2 && state.timing !== 'auto') o += `timing ${state.timing}\n`;
     if (state.faults) o += `faults ${state.faults}\n`;
     return o;
   };
@@ -1236,7 +1238,7 @@ function bagChips(rowText) {
 }
 
 // ------------------------------------------------------------ persistence
-function save() { state.tableStops = undefined; if (EMBED) return; try { localStorage.setItem('cew.state', JSON.stringify({ k: state.k, nodes: state.nodes, edges: state.edges, dirEdges: [...state.dirEdges], start: state.start, table: [...state.table.entries()], def: state.def, sweep: state.sweep, algoSrc: state.algoSrc, agents: state.agents, back: state.back, twoRule: state.twoRule, directed: state.directed, timing: state.timing, faults: state.faults, whiteboard: state.whiteboard })); } catch {} }
+function save() { state.tableStops = undefined; if (EMBED) return; try { localStorage.setItem('cew.state', JSON.stringify({ k: state.k, nodes: state.nodes, edges: state.edges, dirEdges: [...state.dirEdges], start: state.start, table: [...state.table.entries()], def: state.def, sweep: state.sweep, algoSrc: state.algoSrc, agents: state.agents, back: state.back, twoRule: state.twoRule, directed: state.directed, timing: state.timing, timingExplicit: true, faults: state.faults, whiteboard: state.whiteboard })); } catch {} }
 function restore() {
   try {
     const s = JSON.parse(localStorage.getItem('cew.state') || 'null');
@@ -1244,7 +1246,9 @@ function restore() {
     state.k = s.k || 5; state.nodes = s.nodes; state.edges = s.edges || []; state.dirEdges = new Set(s.dirEdges || []); state.start = s.start || 0;
     state.table = new Map(s.table || []); state.def = s.def || 'none'; state.sweep = s.sweep || [0, 4, 0]; state.algoSrc = s.algoSrc || '';
     state.agents = s.agents === 2 ? 2 : 1; state.back = s.back || null; state.twoRule = TWO_RULES.includes(s.twoRule) ? s.twoRule : 'a2c5';
-    state.directed = Boolean(s.directed); state.timing = s.timing === 'async' ? 'async' : 'sync'; state.faults = s.faults || ''; state.whiteboard = Number(s.whiteboard) || 0;
+    state.directed = Boolean(s.directed); state.faults = s.faults || ''; state.whiteboard = Number(s.whiteboard) || 0;
+    // Older saves used "sync" for the rule-dependent default.
+    state.timing = timingOption(s.timingExplicit || s.timing === 'async' ? s.timing : 'auto');
     if (state.agents === 2) { state.def = state.twoRule; state.algoSrc = ''; if (twoRuleForColours(state.k, state.def) !== state.def) state.k = COLOUR_NEED[state.def].n; }
     return true;
   } catch { return false; }
@@ -1258,7 +1262,7 @@ function resetPlay() {
   state.replay = null; state.defining = null;
   if (state.play) computePending();
 }
-function posKey(p) { return p.colours.join(',') + '|' + p.cur + '|' + [...p.vis].sort((a, b) => a - b).join(',') + (state.whiteboard > 0 ? '|' + p.wb.join(',') : '') + (state.agents === 2 ? '|' + p.cur2 + '|' + (p.term[0] ? 1 : 0) + (p.term[1] ? 1 : 0) : ''); }
+function posKey(p) { return p.colours.join(',') + '|' + p.cur + '|' + [...p.vis].sort((a, b) => a - b).join(',') + (state.whiteboard > 0 && state.agents !== 2 ? '|' + p.wb.join(',') : '') + (state.agents === 2 ? '|' + p.cur2 + '|' + (p.term[0] ? 1 : 0) + (p.term[1] ? 1 : 0) : ''); }
 function paperMode() { return paperAlgo(state.def) !== null || usesStop(); }
 function computePending() {
   const p = state.play; p.pending = null;
@@ -1270,7 +1274,7 @@ function computePending() {
   p.seen.set(key, p.steps.length);
   if (!engine) return;
   const extra = two ? { colours: p.colours.join(' '), cur: p.cur, cur2: p.cur2, term: p.term.map((t) => (t ? 1 : 0)).join(' '), vis: [...p.vis].join(' ') } : { colours: p.colours.join(' '), cur: p.cur, vis: [...p.vis].join(' ') };
-  if (state.whiteboard > 0) extra.wb = p.wb.join(' ');
+  if (!two && state.whiteboard > 0) extra.wb = p.wb.join(' ');
   const r = engine(requestText('step', extra));
   if (r.status !== 'ok') { p.done = { kind: 'error', message: r.message }; return; }
   if (two) {
@@ -2013,7 +2017,7 @@ function syncAssumptionUI() {
 }
 $('#opt-directed').addEventListener('change', (e) => { state.directed = e.target.checked; forgetAnalysis(); save(); resetPlay(); render(); });
 $('#opt-whiteboard').addEventListener('change', (e) => { state.whiteboard = Math.max(0, Math.min(16, Math.round(+e.target.value || 0))); forgetAnalysis(); save(); resetPlay(); render(); });
-$('#opt-timing').addEventListener('change', (e) => { state.timing = e.target.value === 'async' ? 'async' : 'sync'; forgetAnalysis(); save(); resetPlay(); render(); });
+$('#opt-timing').addEventListener('change', (e) => { state.timing = timingOption(e.target.value); forgetAnalysis(); save(); resetPlay(); render(); });
 for (const id of ['#opt-fault-kind', '#opt-fault-agent', '#opt-fault-param']) {
   $(id).addEventListener('change', () => { updateFaultsFromUI(); forgetAnalysis(); save(); resetPlay(); render(); });
 }
@@ -2046,7 +2050,7 @@ if (HAS_WIN) {
   $('#toggle_analysis').addEventListener('click', () => toggleDrawerTab('analysis'));
   $('#drawer_close').addEventListener('click', () => { $('#side_drawer').hidden = true; syncDrawerButtons(); });
   $('#defaults').addEventListener('click', () => {
-    state.directed = false; state.timing = 'sync'; state.faults = ''; state.whiteboard = 0; state.agents = 1; state.def = 'sigma'; state.k = 5; state.table = new Map(); state.algoSrc = '';
+    state.directed = false; state.timing = 'auto'; state.faults = ''; state.whiteboard = 0; state.agents = 1; state.def = 'sigma'; state.k = 5; state.table = new Map(); state.algoSrc = '';
     const pr = PRESETS.sketch1; loadGraphText(pr.text, pr.coords, pr.box); syncAssumptionUI(); toast('Restored defaults');
   });
   $('#fit').addEventListener('click', () => { $('#svg').setAttribute('viewBox', '0 0 1000 640'); });
@@ -2069,7 +2073,7 @@ if (HAS_WIN) {
   function caseQuery(sp = $('#playback').value) {
     const parts = [['graph', graphText()], ['k', String(state.k)], ['rule', defaultName()], ['agents', String(state.agents)]];
     if (state.directed) parts.push(['directed', '1']);
-    if (state.timing === 'async') parts.push(['timing', 'async']);
+    if (state.agents === 2 && state.timing !== 'auto') parts.push(['timing', state.timing]);
     if (state.whiteboard > 0) parts.push(['whiteboard', String(state.whiteboard)]);
     if (state.faults) parts.push(['faults', state.faults]);
     if (sp && sp !== '10') parts.push(['speed', sp === 'Infinity' ? 'max' : sp]);
@@ -2238,7 +2242,7 @@ const FRAME_METHODS = {
   set: ({ key, value, settings: batch, algorithm, speed } = {}) => {
     const applyOne = (k, v) => {
       if (k === 'directed') state.directed = Boolean(v) && v !== '0' && v !== 'false';
-      else if (k === 'timing') state.timing = v === 'async' ? 'async' : 'sync';
+      else if (k === 'timing') state.timing = timingOption(v);
       else if (k === 'whiteboard') state.whiteboard = Math.max(0, Math.min(16, Math.round(+v || 0)));
       else if (k === 'faults') state.faults = String(v || '');
       else if (k === 'k') frameRule(undefined, +v);
@@ -2303,7 +2307,7 @@ try {
   if (URLP.has('preset')) FRAME_METHODS.preset({ name: URLP.get('preset') });
   if (URLP.has('graph')) loadGraphText(URLP.get('graph'));
   if (URLP.get('directed') === '1') state.directed = true;
-  if (URLP.get('timing') === 'async') state.timing = 'async';
+  if (URLP.has('timing')) state.timing = timingOption(URLP.get('timing'));
   if (URLP.has('whiteboard')) state.whiteboard = Math.max(0, Math.min(16, Math.round(+URLP.get('whiteboard') || 0)));
   if (URLP.has('faults')) state.faults = URLP.get('faults');
   if (['k', 'rule', 'agents', 'table'].some((x) => URLP.has(x))) frameRule(URLP.get('rule') ?? undefined, URLP.get('k') ?? undefined, URLP.get('table') ?? undefined, URLP.get('agents') ?? undefined);

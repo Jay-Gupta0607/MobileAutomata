@@ -204,8 +204,11 @@ fn graph_json(s: &Session) -> String {
     let edges: Vec<String> = g.edges.iter().map(|e| format!("[{},{},{},{}]", e.u, e.v, e.port_u, e.port_v)).collect();
     let pos: Vec<String> = s.pos.iter().map(|(x, y)| format!("[{:.1},{:.1}]", x, y)).collect();
     let deg: Vec<String> = g.degrees().iter().map(|d| d.to_string()).collect();
-    let warn: Vec<String> = g.port_warnings().iter().map(|w| js(w)).collect();
+    let mut warn: Vec<String> = g.port_warnings().iter().map(|w| js(w)).collect();
     let directed: Vec<_> = g.edges.iter().enumerate().filter(|(_, edge)| edge.directed).map(|(i, _)| i.to_string()).collect();
+    if !directed.is_empty() {
+        warn.push(js("Standard strategy presets assume undirected graphs with dense port labels"));
+    }
     let orientation = if directed.is_empty() { String::new() } else { format!(",\"directedEdges\":[{}]", directed.join(",")) };
     format!(
         "{{\"n\":{},\"root\":{},\"degrees\":[{}],\"edges\":[{}],\"positions\":[{}],\"warnings\":[{}]{}}}",
@@ -417,16 +420,19 @@ fn build(r: &Request) -> String {
         }
         g.root = st as usize;
     }
-    let k = r.agents.unwrap_or(1);
     let starts = match &r.starts {
         Some(list) => {
             let parsed: Result<Vec<usize>, _> = list.split(',').map(|v| v.trim().parse()).collect();
+            let k = r.agents.unwrap_or_else(|| list.split(',').count());
+            if k > 400 {
+                return err("starts: expected at most 400 agents");
+            }
             match parsed {
                 Ok(starts) if starts.len() == k && starts.iter().all(|&v| v < g.n) => starts,
                 _ => return err(&format!("starts: expected {k} vertices in 0..{}", g.n - 1)),
             }
         }
-        None => vec![g.root; k],
+        None => vec![g.root; r.agents.unwrap_or(1)],
     };
     let dynamics = match Dynamics::parse(&g, r.dynamics.as_deref(), &r.temporal) {
         Ok(dynamics) => dynamics,

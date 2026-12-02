@@ -48,7 +48,7 @@ const CHARTS = [
     blurb: "Each call to Sim::step() selects the next live agent in round-robin order, reads (entry port, degree, pebble), looks up Φ, checks temporal edge availability, updates pebbles, and tests halting conditions.",
     notes: [
       "Multi-agent teams share vertex pebbles and visited marks while maintaining independent entry ports and pebble budgets.",
-      "If a temporal schedule marks the chosen edge unavailable on this tick, the activation is consumed and the agent stays put.",
+      "If a temporal schedule marks the chosen edge unavailable in this round, the activation is consumed and the agent stays put.",
       "Invalid exit ports or unmet termination rules retire the agent cleanly via Sim::retire().",
     ],
     lanes: ["rows", [["Select & read", 0, 2], ["Apply Φ & check link", 3, 5], ["Move & terminate", 6, 7]]],
@@ -62,7 +62,7 @@ const CHARTS = [
       node("d_read", "Read (p, d, b) & lookup Φ", 1, 2, "step", [DMA_SIM, "step_inner"], "step_inner()",
         "At the start uses Φ.start; otherwise looks up (degree, entry port, vertex pebble bit) in Φ.trans."),
       node("d_avail", "Exit edge available?", 1, 3, "decision", [DMA_TEMP, "available"], "Dynamics::available()",
-        "Checks static, 1-interval, or custom temporal schedule for the outgoing port at the current global tick."),
+        "Checks static, 1-interval, or custom temporal schedule for the outgoing port in the current round-robin sweep."),
       node("d_wait", "Blocked by temporal schedule", 0, 3, "out", null, "stay put",
         "Consumes one activation while leaving position, entry port, and pebbles unchanged."),
       node("d_peb", "Apply drop / pick / abstain", 1, 4, "step", null, "update pebble budget",
@@ -200,7 +200,7 @@ const CHARTS = [
     notes: [
       "Delayed treasure becomes discoverable only once moves / ticks ≥ treasure_delay.",
       "Moving treasure relocates periodically via forward, bounce, or seeded random moves before checking for a meeting.",
-      "Geometric search tracks honest physical discovery separately from true and false (Byzantine) reports under f2f, short-range, or wireless communication.",
+      "Geometric search tracks honest physical discovery separately from confirmed and unverified claims under face-to-face, range, sender/receiver, or wireless communication.",
     ],
     lanes: ["rows", [["Graph sequence step", 0, 3], ["Geometric tick loop", 4, 6]]],
     nodes: [
@@ -217,7 +217,7 @@ const CHARTS = [
       node("t_adv", "Advance agents & target", 1, 5, "step", [TH_GEO, "advance"], "Agent::advance()",
         "Executes simultaneous unit substeps along cow-path or square-spiral routes (or seeded Byzantine walk)."),
       node("t_obs", "Observe & communicate", 1, 6, "end", [TH_GEO, "observe"], "Search::observe()",
-        "Checks physical discovery and delivers sightings under f2f, short-range, or wireless communication."),
+        "Checks physical discovery and delivers sightings under face-to-face, range, sender/receiver, or wireless communication."),
     ],
     edges: [
       edge("t_start", "t_port"),

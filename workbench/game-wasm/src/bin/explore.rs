@@ -307,8 +307,14 @@ fn build_request(a: &Args) -> Result<String, String> {
     }
     if let Some(t) = &a.table {
         r += "table\n";
-        for line in t.lines() {
+        for (i, line) in t.lines().enumerate() {
+            if line.chars().any(char::is_control) {
+                return Err(format!("--table line {} contains a control character", i + 1));
+            }
             let line = line.split('#').next().unwrap_or("").trim();
+            if line.starts_with(|c: char| c.is_ascii_alphabetic()) {
+                return Err(format!("--table line {} must contain a rule row", i + 1));
+            }
             if !line.is_empty() {
                 r += line;
                 r.push('\n');
