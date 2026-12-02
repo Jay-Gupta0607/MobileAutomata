@@ -52,6 +52,18 @@
 .geo-agent.found { fill: var(--s-moving); }
 .geo-agent.crashed { fill: var(--f-crash); }
 .geo-agent.byz { fill: var(--f-byzantine); }
+.geo-range { fill: var(--accent-weak); stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 5 4; opacity: 0.55; pointer-events: none; }
+.geo-sender { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 3 3; pointer-events: none; }
+.geo-trail { fill: none; stroke-width: 2; opacity: 0.55; pointer-events: none; }
+.geo-turn { stroke: none; opacity: 0.7; pointer-events: none; }
+.geo-tpath { fill: none; stroke: var(--n-pebble); stroke-width: 1.5; stroke-dasharray: 2 4; opacity: 0.8; pointer-events: none; }
+.geo-meet { fill: var(--e-active); stroke: var(--canvas); stroke-width: 1.5; }
+.geo-cross { fill: var(--canvas); stroke: var(--e-active); stroke-width: 2; }
+.geo-mark { pointer-events: all; }
+.geo-claim { fill: none; stroke: var(--e-safe); stroke-width: 2.5; }
+.geo-claim-false { fill: none; stroke: var(--f-byzantine); stroke-width: 2; stroke-dasharray: 3 3; }
+.geo-informed { fill: none; stroke: var(--e-safe); stroke-width: 2; }
+.geo-claim-text { fill: var(--text); font: 700 11px var(--mono); text-anchor: middle; paint-order: stroke; stroke: var(--canvas); stroke-width: 3px; pointer-events: none; }
 .geo-label { fill: var(--text-2); font: 600 11px var(--mono); pointer-events: none; }
 .geo-tag { fill: var(--text-3); font: 600 10px var(--mono); pointer-events: none; }
 
@@ -66,6 +78,11 @@
 #legend .sw-start { border-color: var(--n-home); }
 #legend .sw-treasure { background: var(--n-pebble); border-color: var(--text); border-radius: 2px; transform: rotate(45deg); }
 #legend .sw-seen { background: var(--accent-weak); border-color: var(--accent); }
+#legend .sw-meet { background: var(--e-active); border-color: var(--e-active); width: 8px; height: 8px; }
+#legend .sw-cross { background: var(--canvas); border-color: var(--e-active); }
+#legend .sw-range { background: var(--accent-weak); border: 2px dashed var(--accent); border-radius: 2px; transform: rotate(45deg); }
+#legend .sw-claim { border-color: var(--e-safe); }
+#legend .geo-only[hidden] { display: none !important; }
 
 .delay-badge { font: 600 10.5px var(--mono); padding: 1px 6px; border-radius: 999px; background: var(--warn-weak); color: var(--warn-text); white-space: nowrap; }
 body.embed #timeline { display: none !important; }
@@ -168,6 +185,10 @@ body.embed.embed-panel #settings { display: flex !important; }
   <span class="item"><i class="sw sw-start"></i>Start s</span>
   <span class="item"><i class="sw sw-treasure"></i>Treasure v*</span>
   <span class="item"><i class="sw sw-seen"></i>Searched <span id="leg_seen" class="count">1</span></span>
+  <span class="item geo-only" hidden><i class="sw sw-meet"></i>Meeting <span id="leg_meet" class="count">0</span></span>
+  <span class="item geo-only" hidden><i class="sw sw-cross"></i>Crossing <span id="leg_cross" class="count">0</span></span>
+  <span class="item geo-only" hidden><i class="sw sw-range"></i>Radio range</span>
+  <span class="item geo-only" hidden><i class="sw sw-claim"></i>Claim</span>
 </div>
 
 <div id="timeline" class="panel" aria-label="Run history">
@@ -482,7 +503,9 @@ $('#examples_menu').addEventListener('click', (e) => {
 
 // ------------------------------------------------------------ run state, sparkline, inspector
 let snap = null, graph = null, view = null;
-let geoSnap = null, geoTicks = 0, geoTrails = [];
+let geoSnap = null, geoTicks = 0;
+let geoHist = [], geoKey = '', geoMarks = { meet: 0, cross: 0, rings: 0, claims: 0, falseClaims: 0, events: [] };
+let viewKind = 'graph'; // which picture `view` (the pan and zoom box) belongs to
 let selectedNode = null;
 let runHistory = [], historyIdx = -1;
 let ratioSeries = []; // cost / D samples
@@ -541,10 +564,15 @@ function renderInspector() {
     const dot = a.crashed ? 'var(--f-crash)' : a.byzantine ? 'var(--f-byzantine)' : a.located ? 'var(--s-moving)' : 'var(--s-idle)';
     inspector.title(`Agent ${a.id}`, `<span class="chip"><span class="dot" style="background:${dot}"></span>${st}</span>`);
     inspector.rows('identity', [['Agent ID', `#${a.id}`], ['Speed', `${a.speed} u/tick`], ['Fault', a.crashed ? 'Crash' : a.byzantine ? 'Byzantine' : 'Honest']]);
-    inspector.rows('position', [['Coords', `(${a.position[0]}, ${a.position[1]})`], ['Distance walked', String(a.distance)]]);
-    inspector.rows('view', [['Communication', geoSnap.communication], ['Report received', a.receivedReport ? 'True sighting' : a.receivedFalseReport ? 'Unverified' : 'None']]);
+    inspector.rows('position', [['Coords', `(${a.position[0]}, ${a.position[1]})`], ['Distance walked', String(a.distance)], ['Treasure', `(${geoSnap.treasure[0]}, ${geoSnap.treasure[1]})${geoSnap.treasureActive ? '' : ' · not yet visible'}`]]);
+    const mine = geoMarks.events.filter((e) => e.ids.includes(a.id));
+    inspector.rows('view', [
+      ['Communication', geoSnap.communication + (geoSnap.radius != null ? ` (r = ${geoSnap.radius})` : geoSnap.sender !== undefined ? ` (sender A${geoSnap.sender})` : '')],
+      ['Report received', a.receivedReport ? 'True sighting' : a.receivedFalseReport ? 'Unverified' : 'None'],
+      ['Meetings · crossings', `${mine.filter((e) => e.kind === 'meet').length} · ${mine.filter((e) => e.kind === 'cross').length}`],
+    ]);
     inspector.caption(`${geoSnap.domain} geometric domain`);
-    inspector.rows('memory', [['Located physically', a.located ? 'Yes' : 'No']]);
+    inspector.rows('memory', [['Located physically', a.located ? 'Yes' : 'No'], ['Claim', a.byzantine ? 'May claim a false treasure' : a.located ? 'Confirmed the treasure' : a.receivedFalseReport ? 'Heard an unverified claim' : 'None']]);
     inspector.rows('next', [['Route', geoSnap.domain === 'line' ? 'Doubling cow-path' : 'Square spiral']]);
     inspector.why(a.located ? 'Reached the treasure coordinates personally.' : a.receivedReport ? 'Received a report of a confirmed discovery.' : 'Follows its deterministic geometric search trajectory.', 'Geometric search');
     inspector.show(true);
@@ -638,6 +666,8 @@ function renderTimeline(cur, max, unit = 'Move') {
 function renderGraphMode(viewSnap = null) {
   const curSnap = viewSnap || snap;
   if (!curSnap) return;
+  if (viewKind !== 'graph') { view = null; viewKind = 'graph'; }
+  document.querySelectorAll('#legend .geo-only').forEach((e) => { e.hidden = true; });
   const st = curSnap.state, l = curSnap.last;
   if (curSnap.svg !== undefined) {
     $('#canvas').innerHTML = curSnap.svg;
@@ -709,21 +739,22 @@ function geoOpts(ticks) {
   return o;
 }
 
+// One engine call for the search after `ticks` ticks (the engine replays the whole search, so this is cheap for the page's sizes).
+function geoCall(ticks) { return must(call(request('geometric', geoOpts(ticks)))); }
+
 function runGeometric(ticks = 0, { resetSeries = true } = {}) {
-  stopPlay();
+  if (resetSeries) stopPlay(); // a restart stops the player; the player's own steps (resetSeries false) must not
+  const key = JSON.stringify({ ...geoOpts(0), count: 0 });
+  if (resetSeries || key !== geoKey) { geoHist = []; geoKey = key; ratioSeries = []; }
   geoTicks = Math.max(0, ticks);
-  const r = must(call(request('geometric', geoOpts(geoTicks))));
-  geoSnap = r;
-  if (resetSeries) {
-    ratioSeries = [];
-    geoTrails = r.agents.map((a) => [[...a.position]]);
-  } else {
-    r.agents.forEach((a, i) => {
-      if (!geoTrails[i]) geoTrails[i] = [[0, 0]];
-      const last = geoTrails[i][geoTrails[i].length - 1];
-      if (!last || last[0] !== a.position[0] || last[1] !== a.position[1]) geoTrails[i].push([...a.position]);
-    });
+  // The positions after every earlier tick, so the picture shows whole trajectories and where agents met.
+  for (let t = Math.max(geoHist.length, geoTicks - 600); t < geoTicks; t++) {
+    const h = geoCall(t);
+    geoHist[t] = { agents: h.agents.map((a) => [...a.position]), treasure: [...h.treasure] };
   }
+  const r = geoCall(geoTicks);
+  geoSnap = r;
+  geoHist[geoTicks] = { agents: r.agents.map((a) => [...a.position]), treasure: [...r.treasure] };
   const D = Math.max(1, Math.abs(r.treasure[0]) + Math.abs(r.treasure[1]));
   ratioSeries.push(r.ticks / D);
   if (ratioSeries.length > 200) ratioSeries.shift();
@@ -734,17 +765,53 @@ function runGeometric(ticks = 0, { resetSeries = true } = {}) {
   return r;
 }
 
+// Where agents shared a point or passed through each other, from the positions after each tick.  Two honest-or-
+// Byzantine agents on one point after a tick met; two that swapped points crossed; on the line, two whose order
+// flipped within one tick (the faster passed the slower) crossed somewhere in between (the point is interpolated).
+function geoEvents(r, isPlane) {
+  const events = [];
+  const at = (t, i) => geoHist[t]?.agents[i];
+  const same = (p, q) => p[0] === q[0] && p[1] === q[1];
+  for (let t = 1; t <= geoTicks; t++) {
+    for (let i = 0; i < r.agents.length; i++) {
+      for (let j = i + 1; j < r.agents.length; j++) {
+        if (r.agents[i].crashed || r.agents[j].crashed) continue;
+        const a0 = at(t - 1, i), a1 = at(t, i), b0 = at(t - 1, j), b1 = at(t, j);
+        if (!a0 || !a1 || !b0 || !b1) continue;
+        if (same(a1, b1)) { if (!same(a0, b0)) events.push({ kind: 'meet', x: a1[0], y: a1[1], t, ids: [i, j] }); continue; }
+        if (same(a0, b1) && same(b0, a1)) { events.push({ kind: 'cross', x: (a0[0] + a1[0]) / 2, y: (a0[1] + a1[1]) / 2, t, ids: [i, j] }); continue; }
+        if (!isPlane) {
+          const d0 = a0[0] - b0[0], d1 = a1[0] - b1[0];
+          if (d0 !== 0 && d1 !== 0 && Math.sign(d0) !== Math.sign(d1)) {
+            const f = d0 / (d0 - d1);
+            events.push({ kind: 'cross', x: Math.round((a0[0] + f * (a1[0] - a0[0])) * 10) / 10, y: 0, t, ids: [i, j] });
+          }
+        }
+      }
+    }
+  }
+  return events;
+}
+
 function renderGeometric() {
   const r = geoSnap;
   if (!r) return;
+  if (viewKind !== 'geo') { view = null; viewKind = 'geo'; }
   const isPlane = r.domain === 'plane';
-  const pts = [[0, 0], r.treasure, ...r.agents.map((a) => a.position), ...geoTrails.flat()];
+  const paths = r.agents.map((_, i) => geoHist.slice(0, geoTicks + 1).map((h) => h?.agents[i]).filter(Boolean));
+  const tpath = geoHist.slice(0, geoTicks + 1).map((h) => h?.treasure).filter(Boolean);
+  const events = geoEvents(r, isPlane);
+  const faultKind = settings.values.geo_fault_kind;
+  const claimsFalse = faultKind === 'byzantine' ? r.agents.filter((a) => a.byzantine && !a.crashed) : [];
+  const radius = r.communication === 'range' ? r.radius : null;
+  const pts = [[0, 0], r.treasure, ...r.agents.map((a) => a.position), ...paths.flat(), ...tpath, ...claimsFalse.map((a) => [a.position[0] + 1, a.position[1]])];
   let maxX = 6, maxY = isPlane ? 6 : 2;
   for (const [x, y] of pts) { maxX = Math.max(maxX, Math.abs(x) + 2); if (isPlane) maxY = Math.max(maxY, Math.abs(y) + 2); }
   const W = 800, H = 520, cx = W / 2, cy = H / 2;
   const scale = isPlane ? Math.min((W - 140) / (2 * maxX), (H - 120) / (2 * maxY)) : (W - 140) / (2 * maxX);
   const sx = (x) => cx + x * scale;
   const sy = (y) => cy - y * scale;
+  const rowOf = (idx) => (isPlane ? 0 : (idx - (r.agents.length - 1) / 2) * 14);
 
   let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Geometric ${r.domain} search">`;
   // Grid & axes
@@ -764,17 +831,57 @@ function renderGeometric() {
   }
   s += `<line class="geo-axis" x1="40" y1="${cy}" x2="${W - 40}" y2="${cy}"/>`;
 
+  // Radio range: a Manhattan ball of radius r around every live agent (a diamond on the plane, a band on the line);
+  // for sender/receiver, a ring on the agent that transmits.
+  let rings = 0;
+  if (radius !== null) {
+    r.agents.forEach((a, idx) => {
+      if (a.crashed) return;
+      const ax = sx(a.position[0]), ay = sy(a.position[1]) + rowOf(idx), R = radius * scale;
+      s += isPlane
+        ? `<polygon class="geo-range" points="${ax},${ay - R} ${ax + R},${ay} ${ax},${ay + R} ${ax - R},${ay}"><title>A${a.id} radio range ${radius}</title></polygon>`
+        : `<rect class="geo-range" x="${ax - R}" y="${ay - 9}" width="${2 * R}" height="18" rx="9"><title>A${a.id} radio range ${radius}</title></rect>`;
+      rings++;
+    });
+  }
+  if (r.communication === 'sr' && r.sender !== undefined && r.agents[r.sender]) {
+    const a = r.agents[r.sender];
+    s += `<circle class="geo-sender" cx="${sx(a.position[0])}" cy="${sy(a.position[1]) + rowOf(r.sender)}" r="17"><title>A${a.id} is the sender: every agent hears it</title></circle>`;
+    rings++;
+  }
+
   // Origin
   s += `<circle class="geo-origin" cx="${cx}" cy="${cy}" r="8"/><text class="geo-label" x="${cx}" y="${cy - 14}" text-anchor="middle">0</text>`;
 
-  // Trails
+  // Trajectories, and on the line the points where an agent turned round
   const TRAIL_LIGHTS = ['var(--light-1)', 'var(--light-2)', 'var(--light-3)', 'var(--light-4)', 'var(--light-5)', 'var(--light-6)', 'var(--light-7)', 'var(--light-8)'];
-  geoTrails.forEach((tr, idx) => {
+  paths.forEach((tr, idx) => {
     if (tr.length < 2) return;
-    const offY = isPlane ? 0 : (idx - (r.agents.length - 1) / 2) * 14;
-    const d = tr.map(([x, y], j) => `${j === 0 ? 'M' : 'L'}${sx(x).toFixed(1)},${(sy(y) + offY).toFixed(1)}`).join(' ');
-    s += `<path d="${d}" fill="none" style="stroke:${TRAIL_LIGHTS[idx % 8]};stroke-width:2;opacity:0.5"/>`;
+    const off = rowOf(idx);
+    const d = tr.map(([x, y], j) => `${j === 0 ? 'M' : 'L'}${sx(x).toFixed(1)},${(sy(y) + off).toFixed(1)}`).join(' ');
+    s += `<path class="geo-trail" d="${d}" style="stroke:${TRAIL_LIGHTS[idx % 8]}"/>`;
+    if (!isPlane) {
+      for (let j = 1; j < tr.length - 1; j++) {
+        if (Math.sign(tr[j][0] - tr[j - 1][0]) * Math.sign(tr[j + 1][0] - tr[j][0]) < 0) {
+          s += `<circle class="geo-turn" cx="${sx(tr[j][0])}" cy="${cy + off}" r="2.5" style="fill:${TRAIL_LIGHTS[idx % 8]}"><title>A${idx} turns at ${tr[j][0]}</title></circle>`;
+        }
+      }
+    }
   });
+  // A moving treasure leaves a dotted path
+  if (tpath.length > 1 && tpath.some((p) => p[0] !== tpath[0][0] || p[1] !== tpath[0][1])) {
+    s += `<path class="geo-tpath" d="${tpath.map(([x, y], j) => `${j === 0 ? 'M' : 'L'}${sx(x).toFixed(1)},${sy(y).toFixed(1)}`).join(' ')}"/>`;
+  }
+
+  // Meetings (agents on one point) and crossings (they swapped or passed), the last 60 of them
+  const shown = events.slice(-60);
+  for (const e of shown) {
+    const ex = sx(e.x), ey = sy(e.y);
+    const label = `${e.kind === 'meet' ? 'Meeting' : 'Crossing'} of A${e.ids[0]} and A${e.ids[1]} at t=${e.t}, (${e.x}, ${e.y})`;
+    s += e.kind === 'meet'
+      ? `<circle class="geo-meet geo-mark" data-kind="meet" cx="${ex}" cy="${ey}" r="5.5"><title>${label}</title></circle>`
+      : `<g class="geo-mark" data-kind="cross"><title>${label}</title><circle class="geo-cross" cx="${ex}" cy="${ey}" r="6"/><path class="geo-cross" d="M${ex - 3},${ey - 3}L${ex + 3},${ey + 3}M${ex + 3},${ey - 3}L${ex - 3},${ey + 3}"/></g>`;
+  }
 
   // Treasure diamond
   const [tx, ty] = [sx(r.treasure[0]), sy(r.treasure[1])];
@@ -782,13 +889,27 @@ function renderGeometric() {
   s += `<polygon class="geo-treasure${hiddenObs ? ' hidden-obs' : ''}" points="${tx},${ty - 11} ${tx + 11},${ty} ${tx},${ty + 11} ${tx - 11},${ty}"/>`;
   s += `<text class="geo-label" x="${tx}" y="${ty - 16}" text-anchor="middle">v*${hiddenObs ? ' (observer)' : ''}</text>`;
 
+  // Claims: the first honest sighting, and what a Byzantine agent says it saw (one step east of itself)
+  let claims = 0;
+  if (r.discovery) {
+    const [dx, dy] = [sx(r.discovery.position[0]), sy(r.discovery.position[1])];
+    s += `<g class="geo-mark" data-kind="claim"><title>Agent ${r.discovery.agent} confirmed the treasure at (${r.discovery.position.join(', ')}) at t=${r.discovery.tick}</title><circle class="geo-claim" cx="${dx}" cy="${dy}" r="17"/><text class="geo-claim-text" x="${dx}" y="${dy + 32}">✓ A${r.discovery.agent} · t=${r.discovery.tick}</text></g>`;
+    claims++;
+  }
+  let falseClaims = 0;
+  for (const a of claimsFalse) {
+    const [qx, qy] = [sx(a.position[0] + 1), sy(a.position[1]) + rowOf(a.id)];
+    s += `<g class="geo-mark" data-kind="false-claim"><title>Byzantine A${a.id} claims the treasure at (${a.position[0] + 1}, ${a.position[1]})</title><circle class="geo-claim-false" cx="${qx}" cy="${qy}" r="11"/><text class="geo-claim-text" x="${qx}" y="${qy + 4}">?</text></g>`;
+    falseClaims++;
+  }
+
   // Agents
   r.agents.forEach((a, idx) => {
-    const offY = isPlane ? 0 : (idx - (r.agents.length - 1) / 2) * 14;
-    const ax = sx(a.position[0]), ay = sy(a.position[1]) + offY;
+    const ax = sx(a.position[0]), ay = sy(a.position[1]) + rowOf(idx);
     const cls = a.crashed ? 'crashed' : a.byzantine ? 'byz' : a.located ? 'found' : 'honest';
     s += `<g class="geo-node" data-agent="${a.id}">`;
     if (a.byzantine) s += `<circle cx="${ax}" cy="${ay}" r="13" fill="none" style="stroke:var(--f-byzantine);stroke-width:2"/>`;
+    else if (a.receivedReport && !a.located) s += `<circle class="geo-informed" cx="${ax}" cy="${ay}" r="13"/>`;
     s += `<circle class="geo-agent ${cls}" cx="${ax}" cy="${ay}" r="9"/>`;
     if (a.crashed) s += `<path d="M${ax - 4},${ay - 4}L${ax + 4},${ay + 4}M${ax + 4},${ay - 4}L${ax - 4},${ay + 4}" style="stroke:var(--switch-knob);stroke-width:2"/>`;
     s += `<text class="geo-label" x="${ax}" y="${ay - 13}" text-anchor="middle">A${a.id}</text></g>`;
@@ -796,6 +917,12 @@ function renderGeometric() {
   s += '</svg>';
   $('#canvas').innerHTML = s;
   if (view) $('#canvas svg')?.setAttribute('viewBox', view.join(' '));
+
+  const meet = events.filter((e) => e.kind === 'meet').length, cross = events.length - meet;
+  geoMarks = { meet, cross, rings, claims, falseClaims, events };
+  document.querySelectorAll('#legend .geo-only').forEach((e) => { e.hidden = false; });
+  $('#leg_meet').textContent = String(meet);
+  $('#leg_cross').textContent = String(cross);
 
   const D = Math.abs(r.treasure[0]) + Math.abs(r.treasure[1]);
   $('#hud_moves').textContent = String(r.ticks);
@@ -806,11 +933,11 @@ function renderGeometric() {
   $('#hud_d').textContent = String(D);
   $('#hud_ratio').textContent = D > 0 ? `${(r.ticks / D).toFixed(2)}×` : '0.00×';
   $('#hud_extra_k').textContent = 'Team · Comm';
-  $('#hud_extra_v').textContent = `${r.agents.length} · ${r.communication}`;
+  $('#hud_extra_v').textContent = `${r.agents.length} · ${r.communication}${radius !== null ? ` r=${radius}` : ''}`;
   $('#phases').innerHTML = r.agents.map((a) => `<span class="${a.located ? 'hit' : a.receivedReport ? 'cur' : ''}">A${a.id}:(${a.position[0]}${isPlane ? ',' + a.position[1] : ''})</span>`).join('');
-  $('#hud_last').textContent = r.discovery
+  $('#hud_last').textContent = (r.discovery
     ? `Agent ${r.discovery.agent} found at t=${r.discovery.tick} (${r.discovery.position.join(',')})`
-    : `Tick ${r.ticks} · ${r.agents.filter((a) => a.receivedReport).length} informed`;
+    : `Tick ${r.ticks} · ${r.agents.filter((a) => a.receivedReport).length} informed`) + ` · ${meet} meetings, ${cross} crossings`;
 
   $('#leg_agents').textContent = String(r.agents.length);
   $('#leg_seen').textContent = String(r.agents.reduce((acc, a) => acc + a.distance, 0));
@@ -1041,6 +1168,7 @@ function caseQuery(speedVal = $('#playback').value) {
     parts.push(['sequence', v.sequence], ['seed', String(v.seed)]);
     if (v.portseed) parts.push(['portseed', String(v.portseed)]);
   }
+  if (v.mode === 'geometric' && geoTicks > 0) parts.push(['ticks', String(geoTicks)]);
   if (+v.treasure_delay > 0) parts.push(['treasure_delay', String(v.treasure_delay)]);
   if (v.treasure_move !== 'none') parts.push(['treasure_move', treasureMoveSpec(v)]);
   if (speedVal && speedVal !== '10') parts.push(['speed', speedVal === 'Infinity' ? 'max' : speedVal]);
@@ -1170,6 +1298,15 @@ function setGeometricCommunication(mode, radius, sender) {
   if (sender != null) settings.set('sender', +sender, false);
 }
 
+// `period:mode` (forward | bounce | random) or `none`, as the engine and the page's links spell it
+function setTreasureMove(spec) {
+  if (spec == null) return;
+  const [per, mode] = String(spec).split(':');
+  if (!mode) { settings.set('treasure_move', 'none', false); return; }
+  settings.set('treasure_move', mode, false);
+  settings.set('treasure_period', Math.max(1, +per || 2), false);
+}
+
 function setGeometricFault(fault) {
   const [kind, agent, value, mode] = String(fault).split(':');
   const silent = kind === 'byzantine' && (mode === 'silent' || value === 'silent');
@@ -1190,6 +1327,7 @@ const METHODS = {
     setGeometricCommunication(p.communication, p.radius, p.sender);
     if (p.faults !== undefined) setGeometricFault(p.faults);
     if (p.treasure_delay !== undefined) settings.set('treasure_delay', +p.treasure_delay, false);
+    if (p.treasure_move !== undefined) setTreasureMove(p.treasure_move);
     syncAlgoSelect(); setDirty(false);
     return runGeometric(p.count ?? 0, { resetSeries: true });
   },
@@ -1250,8 +1388,9 @@ if (URLP.get('mode') === 'geometric') {
   setGeometricCommunication(URLP.get('communication'), URLP.get('radius'), URLP.get('sender'));
   if (URLP.has('faults')) setGeometricFault(URLP.get('faults'));
   if (URLP.get('treasure_delay')) settings.set('treasure_delay', +URLP.get('treasure_delay'), false);
+  setTreasureMove(URLP.get('treasure_move'));
   syncAlgoSelect();
-  runGeometric(0, { resetSeries: true });
+  runGeometric(Math.max(0, Math.min(100000, Math.round(+URLP.get('ticks')) || 0)), { resetSeries: true });
 } else {
   const first = { graph: 'example', params: {}, sequence: 'example' };
   for (const [k, v] of URLP) {
@@ -1274,7 +1413,7 @@ window.th = window.treasure = {
     readTheme: () => { drawSparkline(); if (selectedNode !== null) renderInspector(); },
   },
   get stats() {
-    if (settings.values.mode === 'geometric') return geoSnap ? { ticks: geoSnap.ticks, found: geoSnap.found, agents: geoSnap.agents.length } : {};
+    if (settings.values.mode === 'geometric') return geoSnap ? { ticks: geoSnap.ticks, found: geoSnap.found, agents: geoSnap.agents.length, domain: geoSnap.domain, communication: geoSnap.communication, meetings: geoMarks.meet, crossings: geoMarks.cross, rings: geoMarks.rings, claims: geoMarks.claims, falseClaims: geoMarks.falseClaims } : {};
     return snap ? { moves: snap.state.moves, d: snap.state.d, N: snap.state.N, found: snap.state.found, n: snap.state.n } : {};
   },
   select(i) { selectedNode = i; renderInspector(); renderOverlay(); },

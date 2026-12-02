@@ -38,6 +38,8 @@ Each simulator page is a single file with its engine inlined, so it opens straig
 | rebuild the engines and all of `docs/` | Rust 1.78+, `rustup target add wasm32-unknown-unknown`, `sh`, `python3` | `sh build.sh` |
 | run the Rust tests of the engines | Rust | `cargo test` |
 | run the page and WebAssembly checks | Node 18+ | `node dma/dma-wasm/testdata/check_dma_wasm.mjs`, `node treasure/treasure-wasm/testdata/check_treasure_wasm.mjs`, and from `workbench/game-wasm`: `node testdata/check_page_play.mjs`, `check_page_logic.mjs`, `check_wasm_parity.mjs`, `check_paper_templates.mjs` |
+| check that the command-line tools and the WebAssembly builds answer identically (two agents, faults, directed graphs, whiteboards, several agents, temporal edges, delayed and moving treasure, geometric search) | Node 22+, `cargo build --release --bins` | `node scripts/parity-check.mjs` (tools read from `$CARGO_TARGET_DIR/release` or `target/release`) |
+| run every check (Rust tests, WebAssembly, parity, kit, flowcharts, tokens, and the page, embed and responsive checks in headless Chrome) | Node 22+, Rust, Chrome (`CHROME=/path/to/chrome`) | `npm test` (or one of `npm run check:parity`, `check:ui`, `check:embed`, `check:responsive`, ...) |
 | explore a graph from the command line | Rust | `cargo run -p game-wasm --bin explore -- --help` |
 | serve the source pages | Python 3 | `python -m http.server 8000 --directory workbench/site` (or `dma/site`, `treasure/site`) |
 

@@ -1,0 +1,19 @@
+{
+  "name": "mobile-automata",
+  "private": true,
+  "description": "Checks of the MobileAutomata simulators (no dependencies; Node 22+, Rust, and Chrome for the page checks: CHROME=/path/to/chrome)",
+  "scripts": {
+    "build": "sh build.sh",
+    "test": "npm run test:rust && npm run check:wasm && npm run check:parity && npm run check:kit && npm run check:flowcharts && npm run check:tokens && npm run check:docs && npm run check:ui && npm run check:embed && npm run check:responsive",
+    "test:rust": "cargo test --workspace",
+    "check:wasm": "node dma/dma-wasm/testdata/check_dma_wasm.mjs && node treasure/treasure-wasm/testdata/check_treasure_wasm.mjs && cd workbench/game-wasm && node testdata/check_wasm_parity.mjs && node testdata/check_page_logic.mjs && node testdata/check_page_play.mjs && node testdata/check_paper_templates.mjs",
+    "check:parity": "node scripts/parity-check.mjs",
+    "check:kit": "node scripts/kit-check.mjs --dir site/kit",
+    "check:flowcharts": "node scripts/gen-flowcharts.mjs --check",
+    "check:tokens": "node scripts/tokens-check.mjs",
+    "check:docs": "node scripts/docs-check.mjs",
+    "check:ui": "node scripts/ui-check.mjs",
+    "check:embed": "node scripts/embed-check.mjs",
+    "check:responsive": "node scripts/responsive-check.mjs"
+  }
+}

@@ -43,6 +43,18 @@ await until(`!!window.th`, 15000);
 await js(`window.th.ready`);
 check("treasure link: restores graph=example & treasure=d", await js(`window.th.stats.n === 8 && window.th.stats.d >= 1`));
 
+// 2b. Geometric search through the link, and directly as an embedded page (?embed=1)
+await send("Page.navigate", { url: `${base}/docs/treasure/?mode=geometric&domain=plane&treasure=3,-2&speeds=1,2&communication=range&radius=2&faults=crash:1:2&treasure_delay=1&treasure_move=3:forward&ticks=6&speed=20` });
+await until(`!!window.th`, 15000);
+await js(`window.th.ready`);
+const geoLink = await js(`({ stats: window.th.stats, speed: document.getElementById("playback").value, crashed: document.querySelectorAll("#canvas svg .geo-agent.crashed").length, rings: document.querySelectorAll("#canvas svg .geo-range").length, motion: window.th.settings.values.treasure_move + ":" + window.th.settings.values.treasure_period })`);
+check("treasure geometric link: restores plane, speeds, range radius, crash, delay, motion, tick and speed", geoLink.stats.domain === "plane" && geoLink.stats.ticks === 6 && geoLink.stats.agents === 2 && geoLink.stats.communication === "range" && geoLink.crashed === 1 && geoLink.rings === 1 && geoLink.motion === "forward:3" && geoLink.speed === "20", JSON.stringify(geoLink));
+await send("Page.navigate", { url: `${base}/docs/treasure/?embed=1&mode=geometric&domain=line&treasure=12&speeds=1,3&communication=wireless&controls=play,reset` });
+await until(`!!window.th`, 15000);
+await js(`window.th.ready`);
+const geoEmbedded = await js(`({ embed: document.body.classList.contains("embed"), line: !!document.querySelector("#canvas svg .geo-origin"), stats: window.th.stats, stepHidden: getComputedStyle(document.getElementById("step_event")).display === "none", playVisible: getComputedStyle(document.getElementById("play")).display !== "none", timeline: getComputedStyle(document.getElementById("timeline")).display })`);
+check("treasure ?embed=1 geometric: canvas-first embed shows the line search and only play and reset", geoEmbedded.embed && geoEmbedded.line && geoEmbedded.stats.domain === "line" && geoEmbedded.stats.agents === 2 && geoEmbedded.stepHidden && geoEmbedded.playVisible && geoEmbedded.timeline === "none", JSON.stringify(geoEmbedded));
+
 // 3. Embed chrome & mm:* / ma:* / embed.js protocol inside an iframe on /__blank
 await send("Page.navigate", { url: `${base}/__blank` });
 await until(`document.readyState === "complete"`, 5000);
@@ -94,6 +106,31 @@ for (const [sys, params, checkCall] of [
   check(`embed ${sys}: ?embed&controls=play,reset shows only play+reset and Open link`, res.chrome.embedClass && res.chrome.playVis && res.chrome.resetVis && res.chrome.stepHidden && res.chrome.openLink, JSON.stringify(res.chrome));
   check(`embed ${sys}: direct mm:state and legacy ma:call both answer`, res.mmOk && res.maOk, JSON.stringify({ mmOk: res.mmOk, maOk: res.maOk }));
 }
+
+// embed.js drives the geometric mode of the treasure page: open it by params, then geometric / step / run / reset by call
+await send("Page.navigate", { url: `${base}/__blank` });
+await until(`document.readyState === "complete"`, 5000);
+await js(`new Promise((res, rej) => { const s = document.createElement("script"); s.src = "/docs/embed.js"; s.onload = res; s.onerror = rej; document.head.append(s); })`);
+const geo = await js(`(async () => {
+  const host = document.createElement("div");
+  host.style.cssText = "width:640px;height:420px";
+  document.body.append(host);
+  const sim = MobileAutomata.embed(host, { system: "treasure", params: { mode: "geometric", domain: "plane", treasure: "3,-2", speeds: "1,2", communication: "range", radius: 2, controls: "play,reset" }, base: location.origin + "/docs/" });
+  await sim.ready;
+  const opened = await sim.call("state");
+  const stepped = await sim.call("step", { count: 3 });
+  const line = await sim.call("geometric", { domain: "line", treasure: "10", speeds: "1,2", communication: "sr", sender: 1, faults: "crash:0:3", count: 40 });
+  const moved = await sim.call("geometric", { domain: "line", treasure: "5", speeds: "1,2", communication: "f2f", treasure_delay: 2, treasure_move: "2:bounce", count: 6 });
+  const ran = await sim.call("run", { max: 60 });
+  const reset = await sim.call("reset");
+  const bad = await sim.call("geometric", { domain: "plane", treasure: "oops" }).then(() => "no error", (e) => String(e.message ?? e));
+  sim.destroy(); host.remove();
+  return { openedMode: opened.mode, openedDomain: opened.geometric.domain, stepped: stepped.ticks, line: { found: line.found, communication: line.communication, sender: line.sender, crashed: line.agents[0].crashed }, moved: { ticks: moved.ticks, active: moved.treasureActive }, ran: ran.ticks, reset: reset.ticks, bad };
+})()`);
+check("embed treasure geometric: opens in plane mode by params, steps 3 ticks", geo.openedMode === "geometric" && geo.openedDomain === "plane" && geo.stepped === 3, JSON.stringify(geo));
+check("embed treasure geometric: geometric call runs sender/receiver with a crash on the line", geo.line.found === true && geo.line.communication === "sr" && geo.line.sender === 1 && geo.line.crashed === true, JSON.stringify(geo.line));
+check("embed treasure geometric: delayed moving treasure, run and reset", geo.moved.ticks === 6 && geo.ran >= 6 && geo.reset === 0, JSON.stringify(geo));
+check("embed treasure geometric: a malformed treasure is reported as an error", /treasure/.test(geo.bad), geo.bad);
 
 check("embed: zero console errors", page.consoleErrors.length === 0, page.consoleErrors.join(" | "));
 await finish();

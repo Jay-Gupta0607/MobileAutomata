@@ -29,6 +29,23 @@ JavaScript engine (the Rust tests check both).
   `sh build.sh` (at the repository root) writes `site/treasure.wasm` and `../docs/treasure/index.html`, the page with
   the engine inlined.
 
+## Geometric search (line and plane)
+
+Besides the graph hunt, the page runs the engine's standalone **geometric search** (`treasure-wasm/src/geometric.rs`,
+`cmd geometric`): agents start at the origin of the integer line or plane with their own speeds, follow the doubling
+cow path (line) or the square spiral (plane), and the treasure is found when an honest agent stands on it.  Choose
+**Geometric · 1D Line** or **Geometric · 2D Plane** in the toolbar (the graph hunt is the other group of that list).
+The settings hold the treasure coordinate (`x` or `x,y`), the speeds (`1,2,1`), the communication (`f2f` meet or
+cross, `sr` one sender, `range` with a Manhattan radius, `wireless`), the faults (crash, Byzantine, silent
+Byzantine) and the treasure's delay and motion.  The picture shows each agent's trajectory (on the line, its turning
+points), the radio ranges, the sender, **meetings** (agents on one point after a tick), **crossings** (agents that
+swapped or, on the line, passed each other within a tick: the point is interpolated), the treasure's dotted path, the
+first confirmed **claim** and what a Byzantine agent claims.  Step, Phase (+5 ticks), the scrubber, Step back, Play
+and Reset all work; every tick is a call of `cmd geometric` with `count <ticks>`, so the picture is exactly the
+engine's answer.  A case is a link: `?mode=geometric&domain=plane&treasure=3,-2&speeds=1,2,1&communication=range&radius=3&faults=byzantine:2:7&ticks=14`
+(also `sender`, `treasure_delay`, `treasure_move=<period>:<mode>`), and `?embed=1` shows it canvas-first.
+`scripts/parity-check.mjs` holds the native `treasure_cli` and this build to the same answers for the whole matrix.
+
 ## Protocol
 
 `run` takes one `key value` per line and answers JSON (`status: "ok"` or `"error"` with `message`).  The run lives in
