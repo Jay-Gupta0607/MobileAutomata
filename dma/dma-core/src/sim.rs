@@ -3,6 +3,7 @@
 
 use crate::graph::Graph;
 use crate::phi::{Act, Phi};
+use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Termination {
@@ -48,7 +49,8 @@ pub struct StepResult {
 
 #[derive(Clone, Debug)]
 pub struct Sim {
-    pub graph: Graph,
+    /// Shared, not copied, by the copies of the run that the timeline keeps.
+    pub graph: Rc<Graph>,
     pub phi: Phi,
     pub termination: Termination,
     /// `None` = infinitely many pebbles.
@@ -70,7 +72,8 @@ pub struct Sim {
 }
 
 impl Sim {
-    pub fn new(graph: Graph, phi: Phi, budget: Option<u64>, termination: Termination) -> Sim {
+    pub fn new(graph: impl Into<Rc<Graph>>, phi: Phi, budget: Option<u64>, termination: Termination) -> Sim {
+        let graph = graph.into();
         let n = graph.n;
         let start = graph.root;
         let mut s = Sim {

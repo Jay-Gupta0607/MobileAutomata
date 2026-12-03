@@ -7,6 +7,7 @@
 
 use crate::graph::Graph;
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 /// A 32-bit integer hash, the same as the atlas simulator's (so a seed gives the same terms).
 pub fn mix(a: u32) -> u32 {
@@ -110,8 +111,10 @@ pub struct PhaseLog {
 
 pub const MAX_MOVES: u64 = 5_000_000;
 
+#[derive(Clone)]
 pub struct Run {
-    pub graph: Graph,
+    /// Shared, not copied, by the copies of the run that the timeline keeps.
+    pub graph: Rc<Graph>,
     pub start: usize,
     pub treasure: usize,
     pub kind: SeqKind,
@@ -135,7 +138,8 @@ pub struct Run {
 }
 
 impl Run {
-    pub fn new(graph: Graph, start: usize, treasure: usize, kind: SeqKind, seed: u32) -> Run {
+    pub fn new(graph: impl Into<Rc<Graph>>, start: usize, treasure: usize, kind: SeqKind, seed: u32) -> Run {
+        let graph = graph.into();
         let dist = graph.distances(start);
         let d = dist[treasure];
         let ed = graph.e_of(&dist, d);

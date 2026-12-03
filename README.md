@@ -67,8 +67,10 @@ Each simulator page is a single file with its engine inlined, so it opens straig
 The repository is one Cargo workspace (`Cargo.toml`) of the nine crates above, with one `Cargo.lock` and one
 `target/`.
 
-The four pages share one look: the colours (light and dark), the top bar with the switcher between the simulators and
-the theme button, the buttons, fields and banners, and the run bar under the graph.  It is written once, in
+The four pages share one look: the colours (light and dark), the top bar with the switcher between the simulators,
+the help (the `?` button or key: the keys and the mouse of each simulator) and the theme button, the buttons, fields
+and banners, the run bar under the graph with its timeline (in DMA and Treasure Hunt, a slider over every step the run
+has reached, with ◀ or `←` for a step back), and the live status card on the graph.  It is written once, in
 [`site/ui.css`](site/ui.css) and [`site/ui.js`](site/ui.js); `sh build.sh` copies it into the `<style data-ui>` and
 `<script data-ui>` blocks of `site/index.html` and of each `<system>/site/index.html`, so every page stays one file.
 Edit those two files, not the blocks.
@@ -111,6 +113,7 @@ the visitor's saved workbench (`localStorage`).  `origin=<host origin>` limits b
 | all | `step` | `{count}` (workbench also `{choice}`) | steps (the workbench's automatic adversary chooses) |
 | all | `play` / `pause` | `{speed}` 1–10 | starts and stops the animation |
 | all | `reset` | DMA: `{budget, termination}` | back to the start |
+| DMA, Treasure | `back` / `goto` | `{count}` / DMA `{step}`, Treasure `{move}` | steps back, or jumps to any step the run has reached (`state.reached`) |
 | DMA | `catalog` | | graph families, strategies and terminations with their parameters |
 | DMA | `build` | `{graph, params, edges, start, strategy, strategyParams, budget, termination, set}` | a new graph and run |
 | DMA | `run` | `{max}` | steps until the run halts |

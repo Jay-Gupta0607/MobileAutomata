@@ -5,13 +5,52 @@
 
 use crate::phi::{self, Act, Op};
 use crate::sim::{Sim, StepResult, Termination};
+use crate::timeline::Timeline;
 use crate::{draw, graph};
 use std::fmt::Write;
 
-/// The live run: the simulator and its drawing positions.
+/// The live run: the simulator, its drawing positions, and its history.
 pub struct Session {
     pub sim: Sim,
     pub pos: Vec<(f64, f64)>,
+    pub tl: Timeline<Sim>,
+}
+
+impl Session {
+    pub fn new(sim: Sim, pos: Vec<(f64, f64)>) -> Session {
+        let tl = Timeline::new(&sim);
+        Session { sim, pos, tl }
+    }
+
+    /// Steps forward `n` times (or until the run halts).  Where the run has been before, the step
+    /// is the one it made then, with the rules that changed on the way.
+    pub fn forward(&mut self, n: u64) {
+        for _ in 0..n {
+            if self.sim.terminated {
+                break;
+            }
+            self.sim.step();
+            let at = self.sim.steps;
+            if at > self.tl.reached {
+                self.tl.reach(at, &self.sim);
+            } else if let Some(m) = self.tl.changed_at(at) {
+                self.sim = m.clone();
+            }
+        }
+    }
+
+    /// Puts the run at step `to` of its timeline (at most the furthest step it has reached).
+    pub fn goto(&mut self, to: u64) {
+        let to = to.min(self.tl.reached);
+        let (at, mark) = self.tl.before(to);
+        // from where the run stands when no change of the rules lies between, else from the copy
+        if !(at <= self.sim.steps && self.sim.steps <= to) {
+            self.sim = mark.clone();
+        }
+        while self.sim.steps < to && !self.sim.terminated {
+            self.sim.step();
+        }
+    }
 }
 
 /// The engine between requests: no run until `cmd build`.
@@ -33,6 +72,7 @@ struct Request {
     budget: Option<String>,
     termination: Option<String>,
     count: Option<u64>,
+    to: Option<u64>,
     svg: bool,
     sets: Vec<String>,
     bad: Vec<String>,
@@ -60,6 +100,10 @@ fn parse(input: &str) -> Request {
             "termination" => r.termination = Some(val.to_string()),
             "count" | "max" => match val.parse::<u64>() {
                 Ok(v) => r.count = Some(v),
+                Err(_) => r.bad.push(line.to_string()),
+            },
+            "to" => match val.parse::<u64>() {
+                Ok(v) => r.to = Some(v),
                 Err(_) => r.bad.push(line.to_string()),
             },
             "svg" => r.svg = val != "0" && val != "false",
@@ -204,10 +248,10 @@ fn phi_json(p: &phi::Phi) -> String {
     format!("{{\"start\":{},\"rows\":[{}]}}", op_json(&p.start), rows.join(","))
 }
 
-fn state_json(s: &Sim) -> String {
+fn state_json(s: &Sim, reached: u64) -> String {
     let peb: Vec<String> = (0..s.graph.n).filter(|&v| s.pebbles[v]).map(|v| v.to_string()).collect();
     format!(
-        "{{\"n\":{},\"cur\":{},\"start\":{},\"entry\":{},\"carried\":{},\"budget\":{},\"placed\":{},\"pebbles\":[{}],\"visited\":{},\"steps\":{},\"moves\":{},\"terminated\":{},\"halt\":{},\"termination\":\"{}\"}}",
+        "{{\"n\":{},\"cur\":{},\"start\":{},\"entry\":{},\"carried\":{},\"budget\":{},\"placed\":{},\"pebbles\":[{}],\"visited\":{},\"steps\":{},\"moves\":{},\"terminated\":{},\"halt\":{},\"termination\":\"{}\",\"reached\":{}}}",
         s.graph.n,
         s.cur,
         s.start,
@@ -221,7 +265,8 @@ fn state_json(s: &Sim) -> String {
         s.moves,
         s.terminated,
         s.halt.map_or("null".to_string(), js),
-        s.termination.name()
+        s.termination.name(),
+        reached
     )
 }
 
@@ -241,11 +286,19 @@ fn last_json(r: &Option<StepResult>) -> String {
 }
 
 fn snapshot(s: &Session, full: bool, svg: bool) -> String {
+    snapshot_phi(s, full, full, svg)
+}
+
+/// With the graph when `graph`, with Φ when `phi` (as after going back past a change of Φ).
+fn snapshot_phi(s: &Session, graph: bool, phi: bool, svg: bool) -> String {
     let mut o = String::from("{\"status\":\"ok\"");
-    if full {
-        let _ = write!(o, ",\"graph\":{},\"phi\":{}", graph_json(s), phi_json(&s.sim.phi));
+    if graph {
+        let _ = write!(o, ",\"graph\":{}", graph_json(s));
     }
-    let _ = write!(o, ",\"state\":{},\"last\":{}", state_json(&s.sim), last_json(&s.sim.last));
+    if phi {
+        let _ = write!(o, ",\"phi\":{}", phi_json(&s.sim.phi));
+    }
+    let _ = write!(o, ",\"state\":{},\"last\":{}", state_json(&s.sim, s.tl.reached), last_json(&s.sim.last));
     if svg {
         let _ = write!(o, ",\"svg\":{}", js(&draw::svg(&s.sim, &s.pos)));
     }
@@ -280,12 +333,19 @@ impl Engine {
     /// cmd strategy                     replace Φ by a preset (strategy, strategy.*); the run is not reset
     /// cmd phi                          change entries of Φ: `set start <action> <port>`, `set <d> <p> <e|f> <action> <port>`
     /// cmd config                       termination (now), budget (from the next reset)
-    /// cmd reset                        back to the start (budget, termination may be given)
+    /// cmd reset                        back to the start, a new timeline (budget, termination may be given)
     /// cmd step                         count <n> steps (default 1); termination may be given
     /// cmd run                          step until the run halts, at most max <n> steps (default 100000)
+    /// cmd back                         count <n> steps back (default 1)
+    /// cmd goto                         to <step>: any step from 0 to the furthest reached (state.reached)
     /// cmd state                        everything: graph, Φ, state, last step, picture
     /// svg 0                            leave the SVG picture out of the answer
     /// ```
+    ///
+    /// The run keeps its timeline: going back and stepping forward again replays the steps it made,
+    /// even across a change of Φ or of the termination (going back before the change brings back
+    /// the rules of then, and the answer carries Φ).  A change made after going back forgets the
+    /// steps beyond it.
     pub fn handle(&mut self, input: &str) -> String {
         let r = parse(input);
         if let Some(b) = r.bad.first() {
@@ -308,40 +368,59 @@ impl Engine {
         }
         {
             let Some(s) = self.session.as_mut() else { return err("no run yet: send cmd build first") };
+            // a change of the rules (or of Φ, below) starts a new stretch of the timeline where the run stands
+            let mut changed = false;
             if let Some(t) = &r.termination {
                 match parse_termination(t) {
-                    Ok(t) => s.sim.termination = t,
+                    Ok(t) if t != s.sim.termination => {
+                        s.sim.termination = t;
+                        changed = true;
+                    }
+                    Ok(_) => {}
                     Err(e) => return err(&e),
                 }
             }
             if let Some(b) = &r.budget {
                 match parse_budget(b) {
-                    Ok(b) => s.sim.budget = b,
+                    Ok(b) if b != s.sim.budget => {
+                        s.sim.budget = b;
+                        changed = true;
+                    }
+                    Ok(_) => {}
                     Err(e) => return err(&e),
                 }
+            }
+            if changed && r.cmd != "reset" {
+                s.tl.change(s.sim.steps, &s.sim);
             }
             match r.cmd.as_str() {
                 "state" => snapshot(s, true, r.svg),
                 "config" => snapshot(s, false, r.svg),
                 "reset" => {
                     s.sim.reset();
+                    s.tl = Timeline::new(&s.sim);
                     snapshot(s, false, r.svg)
                 }
-                "step" | "run" => {
-                    let n = r.count.unwrap_or(if r.cmd == "step" { 1 } else { 100_000 }).min(10_000_000);
-                    for _ in 0..n {
-                        if s.sim.terminated {
-                            break;
-                        }
-                        s.sim.step();
+                "step" | "run" | "back" | "goto" => {
+                    // Φ goes with the answer when moving along the timeline brought other rules back
+                    let before = s.sim.phi.clone();
+                    match r.cmd.as_str() {
+                        "back" => s.goto(s.sim.steps.saturating_sub(r.count.unwrap_or(1))),
+                        "goto" => match r.to {
+                            Some(to) => s.goto(to),
+                            None => return err("goto: give the step, e.g. to 12"),
+                        },
+                        _ => s.forward(r.count.unwrap_or(if r.cmd == "step" { 1 } else { 100_000 }).min(10_000_000)),
                     }
-                    snapshot(s, false, r.svg)
+                    let phi = before != s.sim.phi;
+                    snapshot_phi(s, false, phi, r.svg)
                 }
                 "strategy" => {
                     let key = r.strategy.as_deref().unwrap_or("basicPebble");
                     match phi::build(key, &s.sim.graph.degrees(), &r.sparams) {
                         Ok(p) => {
                             s.sim.phi = p;
+                            s.tl.change(s.sim.steps, &s.sim);
                             snapshot(s, true, r.svg)
                         }
                         Err(e) => err(&e),
@@ -355,6 +434,7 @@ impl Engine {
                         }
                     }
                     s.sim.phi = p;
+                    s.tl.change(s.sim.steps, &s.sim);
                     snapshot(s, true, r.svg)
                 }
                 other => err(&format!("unknown cmd {}", other)),
@@ -392,7 +472,7 @@ fn session_from(r: &Request) -> Result<Session, String> {
         apply_set(&mut p, line)?;
     }
     let pos = draw::layout(&g);
-    Ok(Session { sim: Sim::new(g, p, budget, termination), pos })
+    Ok(Session::new(Sim::new(g, p, budget, termination), pos))
 }
 
 #[cfg(test)]
@@ -423,6 +503,76 @@ mod tests {
         assert!(handle("cmd build\ngraph nope").contains("unknown graph type"));
         assert!(handle("cmd build\ngraph path\nstart 99").contains("not in the graph"));
         assert!(handle("cmd frob").contains("unknown cmd"));
+    }
+
+    /// An answer without the end of the timeline, to compare a jump with a fresh run.
+    fn without_reached(a: &str) -> String {
+        let i = a.find(",\"reached\":").unwrap_or_else(|| panic!("no reached: {}", a));
+        let j = a[i + 11..].find(|c: char| !c.is_ascii_digit()).map_or(a.len(), |k| i + 11 + k);
+        format!("{}{}", &a[..i], &a[j..])
+    }
+
+    /// From the state on (Φ, when an answer carries it, comes before).
+    fn state_part(a: &str) -> &str {
+        &a[a.find("\"state\":").unwrap_or_else(|| panic!("no state: {}", a))..]
+    }
+
+    #[test]
+    fn back_and_goto_replay_the_steps_of_the_run() {
+        let build = "cmd build\ngraph tree\ngraph.n 15\nstrategy basicPebble\nbudget inf\ntermination never\nsvg 0";
+        let mut a = engine();
+        a(build);
+        let end = a("cmd step\ncount 300\nsvg 0");
+        assert!(end.contains("\"steps\":300") && end.contains("\"reached\":300"), "{}", end);
+        for k in [0u64, 1, 63, 64, 65, 200, 299, 300, 150, 7] {
+            let mut b = engine();
+            b(build);
+            let want = b(&format!("cmd step\ncount {}\nsvg 0", k));
+            let got = a(&format!("cmd goto\nto {}\nsvg 0", k));
+            assert_eq!(without_reached(&got), without_reached(&want), "step {}", k);
+            assert!(got.contains("\"reached\":300"), "{}", got);
+        }
+        let back = a("cmd back\ncount 3\nsvg 0");
+        assert!(back.contains("\"steps\":4") && !back.contains("\"phi\""), "{}", back);
+        assert_eq!(a("cmd step\ncount 296\nsvg 0"), end);
+        assert_eq!(a("cmd goto\nto 9999\nsvg 0"), end);
+        assert!(a("cmd goto\nsvg 0").contains("give the step"));
+        // a reset starts a new timeline
+        assert!(a("cmd reset\nsvg 0").contains("\"reached\":0"));
+    }
+
+    #[test]
+    fn the_timeline_keeps_the_rules_of_each_stretch() {
+        let mut a = engine();
+        a("cmd build\ngraph cycle\ngraph.n 6\nstrategy basic\nbudget 0\ntermination never\nsvg 0");
+        let old_row = "{\"d\":2,\"p\":0,\"b\":\"e\",\"action\":\"abstain\",\"port\":1}";
+        let new_row = "{\"d\":2,\"p\":0,\"b\":\"e\",\"action\":\"abstain\",\"port\":0}";
+        assert!(a("cmd step\ncount 10\nsvg 0").contains("\"steps\":10"));
+        assert!(a("cmd phi\nset 2 0 e abstain 0\nsvg 0").contains(new_row));
+        let at20 = a("cmd step\ncount 10\nsvg 0");
+        // back before the change: the old Φ comes back with the answer
+        let at5 = a("cmd goto\nto 5\nsvg 0");
+        assert!(at5.contains(old_row) && at5.contains("\"steps\":5"), "{}", at5);
+        // forward again, one step at a time across the change: the steps it made, and the new Φ
+        let mut last = String::new();
+        for _ in 0..15 {
+            last = a("cmd step\nsvg 0");
+            if last.contains("\"steps\":10,") {
+                assert!(last.contains(new_row), "the change at step 10 comes back: {}", last);
+            }
+        }
+        assert_eq!(state_part(&last), state_part(&at20));
+        // and by a jump
+        a("cmd goto\nto 3\nsvg 0");
+        let jump = a("cmd goto\nto 20\nsvg 0");
+        assert!(jump.contains(new_row), "{}", jump);
+        assert_eq!(state_part(&jump), state_part(&at20));
+        // a change made after going back forgets the steps beyond it
+        a("cmd goto\nto 12\nsvg 0");
+        assert!(a("cmd config\ntermination all-pebbled\nsvg 0").contains("\"reached\":12"));
+        // the same termination again is no change
+        a("cmd step\ncount 2\nsvg 0");
+        assert!(a("cmd back\ntermination all-pebbled\nsvg 0").contains("\"reached\":14"));
     }
 
     #[test]

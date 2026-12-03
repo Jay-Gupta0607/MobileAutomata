@@ -1,6 +1,7 @@
-// The shared behaviour of the index and the three simulators: the light or dark theme, ?controls=0, and the links
-// between the pages.  build.sh copies this file into the <script data-ui> block of site/index.html and of each
-// simulator page; edit it here, not in the pages.
+// The shared behaviour of the index and the three simulators: the light or dark theme, ?controls=0, the help (the
+// ? button or the ? key opens the page's <dialog data-ui="help">), and the links between the pages.  build.sh copies
+// this file into the <script data-ui> block of site/index.html and of each simulator page; edit it here, not in the
+// pages.
 (function () {
   'use strict';
   const root = document.documentElement, query = new URLSearchParams(location.search), KEY = 'ma-theme';
@@ -29,6 +30,20 @@
     });
     if (system.addEventListener) system.addEventListener('change', show);
     show();
+    // the help: opened by its button or the ? key (not while typing), closed by Esc, its × or a click beside it
+    const help = document.querySelector('dialog[data-ui="help"]');
+    if (help && help.showModal) {
+      const open = () => { if (!help.open) help.showModal(); };
+      document.querySelectorAll('[data-ui="help-open"]').forEach((b) => b.addEventListener('click', open));
+      help.addEventListener('click', (e) => {
+        const r = help.getBoundingClientRect();
+        if (e.target === help && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) help.close();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, select, textarea, [contenteditable]')) return;
+        e.preventDefault(); if (help.open) help.close(); else open();
+      });
+    }
     // opened from disk, a link to a folder shows the folder: point the links between the pages at their index.html
     if (location.protocol === 'file:') {
       document.querySelectorAll('a[data-ui="page"]').forEach((a) => { const h = a.getAttribute('href'); if (h.endsWith('/')) a.setAttribute('href', h + 'index.html'); });

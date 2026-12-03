@@ -8,15 +8,17 @@
 //!
 //! The simulation is [`graph`] (the families, custom edge lists, port shuffling)
 //! and [`hunt`] (the sequences and the run); it depends on nothing else.  On top
-//! of it, [`draw`] lays the graph out and draws a run as SVG, and [`protocol`] is
-//! the text interface (a line protocol in, JSON out) that both front ends use:
-//! the web page through `treasure-wasm` and the command line through
-//! `treasure-cli`.  No dependencies.
+//! of it, [`draw`] lays the graph out and draws a run as SVG, [`timeline`] keeps
+//! the run's history (to step back or jump to a move), and [`protocol`] is the
+//! text interface (a line protocol in, JSON out) that both front ends use: the web
+//! page through `treasure-wasm` and the command line through `treasure-cli`.  No
+//! dependencies.
 
 pub mod draw;
 pub mod graph;
 pub mod hunt;
 pub mod protocol;
+pub mod timeline;
 
 pub use protocol::Engine;
 

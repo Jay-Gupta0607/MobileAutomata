@@ -92,6 +92,52 @@ fn protocol_round_trip() {
     assert!(handle("cmd state\nsvg 0").contains("\"sequence\":\"n2\""));
 }
 
+/// An answer without the end of the timeline, to compare a jump with a fresh run.
+fn without_reached(a: &str) -> String {
+    let i = a.find(",\"reached\":").unwrap_or_else(|| panic!("no reached: {}", a));
+    let j = a[i + 11..].find(|c: char| !c.is_ascii_digit()).map_or(a.len(), |k| i + 11 + k);
+    format!("{}{}", &a[..i], &a[j..])
+}
+
+fn moves_of(a: &str) -> u64 {
+    let i = a.find("\"moves\":").unwrap() + 8;
+    a[i..].split(|c: char| !c.is_ascii_digit()).next().unwrap().parse().unwrap()
+}
+
+#[test]
+fn back_and_goto_replay_the_moves_of_the_run() {
+    // a run of 1755 moves, to the phase N = 64
+    let build = "cmd build\ngraph tree\ngraph.n 40\nsequence n2\nseed 12\nsvg 0";
+    let mut a = Engine::new();
+    a.handle(build);
+    let end = a.handle("cmd run\nsvg 0");
+    let reached = moves_of(&end);
+    assert!(end.contains("\"found\":true") && reached == 1755, "{}", end);
+    assert!(end.contains(&format!("\"reached\":{}", reached)));
+    for k in [0, 1, 63, 64, 65, reached / 3, reached / 2, reached - 1, reached, 5] {
+        let mut b = Engine::new();
+        b.handle(build);
+        let want = b.handle(&format!("cmd step\ncount {}", k));
+        let got = a.handle(&format!("cmd goto\nto {}", k));
+        assert_eq!(without_reached(&got), without_reached(&want), "move {}", k);
+    }
+    // back, then the phase and the run from there are the ones of a fresh run
+    let back = a.handle("cmd back\ncount 2\nsvg 0");
+    assert_eq!(moves_of(&back), 3);
+    let mut b = Engine::new();
+    b.handle(build);
+    b.handle("cmd step\ncount 3");
+    assert_eq!(without_reached(&a.handle("cmd phase\nsvg 0")), without_reached(&b.handle("cmd phase\nsvg 0")));
+    assert_eq!(a.handle("cmd run\nsvg 0"), end);
+    assert_eq!(a.handle("cmd goto\nto 99999999\nsvg 0"), end);
+    assert!(a.handle("cmd goto").contains("give the move"));
+    assert!(a.handle("cmd goto\nto -1").contains("0 or more"));
+    // a reset or a change of the run starts a new timeline
+    assert!(a.handle("cmd reset\nsvg 0").contains("\"reached\":0"));
+    a.handle("cmd step\ncount 9");
+    assert!(a.handle("cmd sequence\nseed 4\nsvg 0").contains("\"reached\":0"));
+}
+
 #[test]
 fn engines_are_independent_and_start_gives_the_same_run() {
     // two engines do not share a run, and protocol::start builds the run a build request would

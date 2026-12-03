@@ -61,18 +61,22 @@ the WebAssembly instance between calls.
     cmd place                      start and/or treasure; the run restarts
     cmd sequence                   sequence and/or seed; the run restarts
     cmd ports                      portseed; the run restarts with the start and treasure kept
-    cmd reset                      back to the start
+    cmd reset                      back to the start, a new timeline
     cmd step                       count <n> moves (default 1)
     cmd phase                      to the end of the current phase, or the treasure
     cmd run                        until the treasure, at most max <n> moves (default 5 000 000)
+    cmd back                       count <n> moves back (default 1)
+    cmd goto                       to <move>: any move from 0 to state.reached
     cmd state                      graph, state, last move and picture
     svg 0                          (any command) leaves the SVG out of the answer
 
 The answer has `state`: `n`, `m`, `start`, `treasure`, `cur`, `entry` (null before the first move), `N` (the phase),
 `term` and `length` (the position in the phase's sequence), `next` (the next term), `window` (`from` and nearby
 `terms`), `illustrative`, `sequence`, `seed`, `moves`, `found`, `stopped`, `foundPhase`, `guaranteedPhase` (the first
-`N ≥ n`), `d`, `ed` (the edges with an endpoint at distance less than `d` from `s`) and `phases` (`N`, `length`,
-`moves` of each phase so far).  It has `last`, the move just made: `from`, `to`, `p`, `x`, `degree`, `exit`, `arrive`,
+`N ≥ n`), `d`, `ed` (the edges with an endpoint at distance less than `d` from `s`), `phases` (`N`, `length`,
+`moves` of each phase so far) and `reached` (the furthest move of the run's timeline: `back` and `goto` replay from
+copies of the run the engine keeps every few moves, see `treasure-core/src/timeline.rs`; `place`, `sequence`,
+`ports` and `reset` start a new timeline).  It has `last`, the move just made: `from`, `to`, `p`, `x`, `degree`, `exit`, `arrive`,
 `N`, `term` and `phaseEnded`.  It has `svg`.  `build` and `state` also give `graph` (`kind`, `n`, `m`, `names`,
 `degrees`, `edges` as `[u, v, port_u, port_v]`, `positions` and `portseed`), and so does any command with a
 `portseed` line (`ports`, `place` or `sequence`), since the ports change.

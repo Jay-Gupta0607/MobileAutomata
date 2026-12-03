@@ -7,7 +7,7 @@
 <meta name="description" content="Simulators for mobile automata exploring graphs: the colour-exploration workbench, the DMA pebble simulator and a treasure hunt, in Rust compiled to WebAssembly, embeddable in any page.">
 <style data-ui>
 /* The shared look of the index and the three simulators: colours, the top bar with the switcher between the pages,
-   buttons, fields, banners and the run bar under a graph.  build.sh copies this file into the <style data-ui> block of
+   buttons, fields, banners, the run bar under a graph with its timeline, the status card and the help.  build.sh copies this file into the <style data-ui> block of
    site/index.html and of each simulator page (so that every page stays one file); edit it here, not in the pages. */
 :root{
   --paper:#f6f5fa; --surface:#ffffff; --ink:#241f45; --soft:#6a6389; --rule:#d9d5e8; --pen:#4f3a9e; --pen-soft:#ebe6fb; --on-pen:#ffffff;
@@ -31,7 +31,8 @@
 *{box-sizing:border-box}
 body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body)}
 
-/* the top bar: the name of the collection, the switcher between the simulators, the engine, the theme */
+/* the top bar: the name of the collection, the switcher between the simulators, the engine (only while it loads or
+   when it fails), the help and the theme */
 .topbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 16px;background:var(--surface);border-bottom:1px solid var(--rule)}
 .topbar .brand{display:inline-flex;align-items:center;gap:8px;color:var(--ink);text-decoration:none;font-weight:650;font-size:15px;white-space:nowrap}
 .topbar .brand svg{flex:none;color:var(--pen)}
@@ -42,7 +43,10 @@ body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--body)}
 .switcher a[aria-current="page"]{color:var(--pen);background:var(--surface);box-shadow:var(--shadow),inset 0 0 0 1px var(--rule)}
 .topbar .grow{flex:1}
 .topbar .engine{color:var(--soft);font-size:12px}
-.topbar .theme{width:34px;height:34px;padding:0;font-size:16px;line-height:1}
+.topbar .engine:empty{display:none}
+.topbar .engine.bad{color:var(--bad);font-weight:600}
+.topbar .theme,.topbar .help{width:34px;height:34px;padding:0;font-size:16px;line-height:1}
+.topbar .help{font-weight:650}
 @media (max-width:640px){.topbar{padding:8px 10px}.topbar .engine{display:none}.switcher{order:3;flex-basis:100%}.switcher a{flex:1;text-align:center;padding:5px 6px}}
 
 /* controls */
@@ -73,18 +77,43 @@ kbd{font-family:var(--mono);font-size:11px;border:1px solid var(--rule);border-b
 .runbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:8px 12px;background:var(--surface);border-top:1px solid var(--rule)}
 .runbar .speed{display:inline-flex;align-items:center;gap:6px;color:var(--soft);font-size:12.5px;margin-left:4px}
 .runbar .speed input{width:90px}
-.runbar .runstatus{margin-left:auto;color:var(--soft);font:12.5px var(--mono);font-variant-numeric:tabular-nums}
+.runbar .runstatus{margin-left:auto;color:var(--ink);font:13.5px var(--mono);font-variant-numeric:tabular-nums}
+/* the timeline: a slider over every step the run has reached, on a row of its own */
+.runbar .timeline{flex-basis:100%;display:flex;align-items:center;gap:10px}
+.runbar .timeline input{flex:1;min-width:0;margin:0}
+.runbar .timeline output{font:13px var(--mono);font-variant-numeric:tabular-nums;color:var(--soft);white-space:nowrap}
+.runbar .timeline output b{color:var(--ink);font-weight:600}
 .nocontrols .runbar{display:none}
 details.about{margin:14px 0 0;color:var(--soft);font-size:12.5px}
 details.about summary{cursor:pointer;color:var(--pen);font-size:13px}
 details.about p{margin:6px 0}
 .toast{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:5;max-width:min(560px,calc(100% - 24px));margin:0;box-shadow:var(--shadow)}
 .toast[hidden]{display:none}
+/* the live status: a card at the top left of the picture, which moves over to keep clear of it; in a narrow window
+   the card starts folded */
+.statuscard{position:absolute;left:12px;top:10px;z-index:3;width:var(--card-w,240px);max-width:calc(100% - 24px);max-height:calc(100% - 20px);overflow:auto;background:var(--surface);border:1px solid var(--rule);border-radius:9px;padding:6px 10px;box-shadow:var(--shadow)}
+.statuscard summary{cursor:pointer;font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--soft);font-weight:650;padding:2px 0}
+.statuscard:not([open]){width:auto}
+.statuscard[open] summary{margin-bottom:6px}
+.statuscard .banner{margin:8px 0 2px;font-size:12.5px}
+@media (min-width:821px){.view:has(.statuscard[open]) #canvas{left:calc(var(--card-w,240px) + 24px)}}
+/* the help: the keys and the mouse, behind the ? button or the ? key */
+dialog.help{border:1px solid var(--rule);border-radius:12px;background:var(--surface);color:var(--ink);padding:16px 20px 18px;max-width:min(520px,calc(100% - 32px));box-shadow:0 10px 40px rgba(0,0,0,.25)}
+dialog.help::backdrop{background:rgba(20,17,38,.45)}
+dialog.help .head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 10px}
+dialog.help h2{font-size:15px;margin:0}
+dialog.help h3{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--soft);font-weight:650;margin:14px 0 6px}
+dialog.help dl{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;margin:0;font-size:13.5px}
+dialog.help dt{white-space:nowrap}
+dialog.help dd{margin:0;color:var(--soft)}
+dialog.help p{font-size:13px;color:var(--soft);margin:6px 0}
+dialog.help .close{width:30px;height:30px;padding:0;font-size:18px;line-height:1}
 </style>
 <script data-ui>
-// The shared behaviour of the index and the three simulators: the light or dark theme, ?controls=0, and the links
-// between the pages.  build.sh copies this file into the <script data-ui> block of site/index.html and of each
-// simulator page; edit it here, not in the pages.
+// The shared behaviour of the index and the three simulators: the light or dark theme, ?controls=0, the help (the
+// ? button or the ? key opens the page's <dialog data-ui="help">), and the links between the pages.  build.sh copies
+// this file into the <script data-ui> block of site/index.html and of each simulator page; edit it here, not in the
+// pages.
 (function () {
   'use strict';
   const root = document.documentElement, query = new URLSearchParams(location.search), KEY = 'ma-theme';
@@ -113,6 +142,20 @@ details.about p{margin:6px 0}
     });
     if (system.addEventListener) system.addEventListener('change', show);
     show();
+    // the help: opened by its button or the ? key (not while typing), closed by Esc, its × or a click beside it
+    const help = document.querySelector('dialog[data-ui="help"]');
+    if (help && help.showModal) {
+      const open = () => { if (!help.open) help.showModal(); };
+      document.querySelectorAll('[data-ui="help-open"]').forEach((b) => b.addEventListener('click', open));
+      help.addEventListener('click', (e) => {
+        const r = help.getBoundingClientRect();
+        if (e.target === help && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) help.close();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key !== '?' || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input, select, textarea, [contenteditable]')) return;
+        e.preventDefault(); if (help.open) help.close(); else open();
+      });
+    }
     // opened from disk, a link to a folder shows the folder: point the links between the pages at their index.html
     if (location.protocol === 'file:') {
       document.querySelectorAll('a[data-ui="page"]').forEach((a) => { const h = a.getAttribute('href'); if (h.endsWith('/')) a.setAttribute('href', h + 'index.html'); });
@@ -227,6 +270,7 @@ footer a{color:var(--pen)}
     <tr><td>all</td><td><code>step</code></td><td><code>{count}</code></td><td>steps (the workbench's automatic adversary chooses; <code>{choice}</code> lets you choose instead)</td></tr>
     <tr><td>all</td><td><code>play</code> / <code>pause</code></td><td><code>{speed}</code> 1–10</td><td>starts and stops the animation</td></tr>
     <tr><td>all</td><td><code>reset</code></td><td>DMA: <code>{budget, termination}</code></td><td>back to the start</td></tr>
+    <tr><td>DMA, Treasure</td><td><code>back</code> / <code>goto</code></td><td><code>{count}</code> / DMA <code>{step}</code>, Treasure <code>{move}</code></td><td>steps back, or jumps to any step the run has reached (<code>state.reached</code>)</td></tr>
     <tr><td>DMA</td><td><code>catalog</code></td><td></td><td>graph families, strategies and terminations, with their parameters</td></tr>
     <tr><td>DMA</td><td><code>build</code></td><td><code>{graph, params, edges, start, strategy, strategyParams, budget, termination, set}</code></td><td>a new graph and run</td></tr>
     <tr><td>DMA</td><td><code>run</code></td><td><code>{max}</code></td><td>steps until the run halts</td></tr>

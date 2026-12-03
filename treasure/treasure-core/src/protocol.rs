@@ -5,17 +5,47 @@
 
 use crate::draw;
 use crate::graph::{self, Graph};
-use crate::hunt::{self, Run, SeqKind};
+use crate::hunt::{self, Move, Run, SeqKind};
+use crate::timeline::Timeline;
 use std::fmt::Write;
 
-/// The live run, the graph with its family's ports (for re-shuffling), and the drawing
-/// positions (laid out once, kept when the ports are shuffled).
+/// The live run, the graph with its family's ports (for re-shuffling), the drawing
+/// positions (laid out once, kept when the ports are shuffled), and the run's history.
 pub struct Session {
     pub kind: String,
     pub base: Graph,
     pub portseed: u32,
     pub run: Run,
     pub pos: Vec<(f64, f64)>,
+    pub tl: Timeline<Run>,
+}
+
+impl Session {
+    /// A new run (from the start), with a new timeline.
+    pub fn restart(&mut self, run: Run) {
+        self.tl = Timeline::new(&run);
+        self.run = run;
+    }
+
+    /// One move; None when the run is over.
+    pub fn advance(&mut self) -> Option<Move> {
+        let m = self.run.step()?;
+        if self.run.moves > self.tl.reached {
+            self.tl.reach(self.run.moves, &self.run);
+        }
+        Some(m)
+    }
+
+    /// Puts the run at move `to` of its timeline (at most the furthest it has reached).  The run is
+    /// deterministic (a change of anything restarts it), so the moves replayed are the ones it made.
+    pub fn goto(&mut self, to: u64) {
+        let to = to.min(self.tl.reached);
+        let (at, mark) = self.tl.before(to);
+        if !(at <= self.run.moves && self.run.moves <= to) {
+            self.run = mark.clone();
+        }
+        while self.run.moves < to && self.run.step().is_some() {}
+    }
 }
 
 /// The engine between requests: no run until `cmd build`.
@@ -37,6 +67,7 @@ struct Request {
     seed: Option<u32>,
     portseed: Option<u32>,
     count: Option<u64>,
+    to: Option<u64>,
     svg: bool,
     bad: Vec<String>,
 }
@@ -66,7 +97,8 @@ fn parse(input: &str) -> Request {
                 Some(v) => r.portseed = Some(v.clamp(0, u32::MAX as i64) as u32),
                 None => r.bad.push(not_whole("portseed")),
             },
-            "count" | "max" => match whole(val) {
+            "count" | "max" | "to" => match whole(val) {
+                Some(v) if v >= 0 && key == "to" => r.to = Some(v as u64),
                 Some(v) if v >= 0 => r.count = Some(v as u64),
                 _ => r.bad.push(format!("{} must be a whole number of moves, 0 or more (got \"{}\")", key, val)),
             },
@@ -185,13 +217,13 @@ fn graph_json(s: &Session) -> String {
     )
 }
 
-fn state_json(r: &Run) -> String {
+fn state_json(r: &Run, reached: u64) -> String {
     let len = r.seq.len;
     let (from, to) = if len <= 16 { (0, len) } else { let a = r.i.saturating_sub(4); (a, (a + 9).min(len)) };
     let terms: Vec<String> = (from..to).map(|i| r.seq.term(i).to_string()).collect();
     let phases: Vec<String> = r.log.iter().map(|l| format!("{{\"N\":{},\"length\":{},\"moves\":{}}}", l.size, l.len, l.moves)).collect();
     format!(
-        "{{\"n\":{},\"m\":{},\"start\":{},\"treasure\":{},\"cur\":{},\"entry\":{},\"N\":{},\"term\":{},\"length\":{},\"next\":{},\"window\":{{\"from\":{},\"terms\":[{}]}},\"illustrative\":{},\"sequence\":\"{}\",\"seed\":{},\"moves\":{},\"found\":{},\"stopped\":{},\"foundPhase\":{},\"guaranteedPhase\":{},\"d\":{},\"ed\":{},\"phases\":[{}]}}",
+        "{{\"n\":{},\"m\":{},\"start\":{},\"treasure\":{},\"cur\":{},\"entry\":{},\"N\":{},\"term\":{},\"length\":{},\"next\":{},\"window\":{{\"from\":{},\"terms\":[{}]}},\"illustrative\":{},\"sequence\":\"{}\",\"seed\":{},\"moves\":{},\"found\":{},\"stopped\":{},\"foundPhase\":{},\"guaranteedPhase\":{},\"d\":{},\"ed\":{},\"phases\":[{}],\"reached\":{}}}",
         r.graph.n,
         r.graph.m(),
         r.start,
@@ -214,7 +246,8 @@ fn state_json(r: &Run) -> String {
         r.guaranteed_phase(),
         r.d,
         r.ed,
-        phases.join(",")
+        phases.join(","),
+        reached
     )
 }
 
@@ -233,7 +266,7 @@ fn snapshot(s: &Session, full: bool, svg: bool) -> String {
     if full {
         let _ = write!(o, ",\"graph\":{}", graph_json(s));
     }
-    let _ = write!(o, ",\"state\":{},\"last\":{}", state_json(&s.run), last_json(&s.run));
+    let _ = write!(o, ",\"state\":{},\"last\":{}", state_json(&s.run, s.tl.reached), last_json(&s.run));
     if svg {
         let _ = write!(o, ",\"svg\":{}", js(&draw::svg(&s.run, &s.pos)));
     }
@@ -269,10 +302,12 @@ impl Engine {
     /// cmd place                        start and/or treasure; the run restarts
     /// cmd sequence                     sequence and/or seed; the run restarts
     /// cmd ports                        portseed; the run restarts
-    /// cmd reset                        back to the start
+    /// cmd reset                        back to the start (a new timeline)
     /// cmd step                         count <n> moves (default 1)
     /// cmd phase                        to the end of the current phase (or the treasure)
     /// cmd run                          until the treasure, at most max <n> moves (default 5 000 000)
+    /// cmd back                         count <n> moves back (default 1)
+    /// cmd goto                         to <move>: any move from 0 to the furthest reached (state.reached)
     /// cmd state                        everything: graph, state, last move, picture
     /// svg 0                            leave the SVG picture out of the answer
     /// ```
@@ -301,25 +336,37 @@ impl Engine {
             "state" => snapshot(s, true, r.svg),
             "reset" => {
                 s.run.reset();
+                s.tl = Timeline::new(&s.run);
                 snapshot(s, false, r.svg)
             }
             "step" | "run" => {
                 let n = r.count.unwrap_or(if r.cmd == "step" { 1 } else { hunt::MAX_MOVES }).min(hunt::MAX_MOVES);
                 for _ in 0..n {
-                    if s.run.step().is_none() {
+                    if s.advance().is_none() {
                         break;
                     }
                 }
                 snapshot(s, false, r.svg)
             }
             "phase" => {
-                while let Some(m) = s.run.step() {
+                while let Some(m) = s.advance() {
                     if m.phase_ended {
                         break;
                     }
                 }
                 snapshot(s, false, r.svg)
             }
+            "back" => {
+                s.goto(s.run.moves.saturating_sub(r.count.unwrap_or(1)));
+                snapshot(s, false, r.svg)
+            }
+            "goto" => match r.to {
+                Some(to) => {
+                    s.goto(to);
+                    snapshot(s, false, r.svg)
+                }
+                None => err("goto: give the move, e.g. to 12"),
+            },
             "place" | "sequence" | "ports" => {
                 let g = s.run.graph.clone();
                 let mut start = s.run.start;
@@ -347,9 +394,9 @@ impl Engine {
                 let mut graph = g;
                 if let Some(ps) = r.portseed {
                     s.portseed = ps;
-                    graph = graph::shuffle_ports(&s.base, ps);
+                    graph = graph::shuffle_ports(&s.base, ps).into();
                 }
-                s.run = Run::new(graph, start, treasure, kind, seed);
+                s.restart(Run::new(graph, start, treasure, kind, seed));
                 snapshot(s, r.portseed.is_some(), r.svg)
             }
             other => err(&format!("unknown cmd {}", other)),
@@ -387,5 +434,6 @@ fn session_from(r: &Request) -> Result<Session, String> {
     };
     let seq = parse_seq(r.sequence.as_deref().unwrap_or("example"))?;
     let run = Run::new(g, start, treasure, seq, r.seed.unwrap_or(1));
-    Ok(Session { kind: kind.to_string(), base, portseed, run, pos })
+    let tl = Timeline::new(&run);
+    Ok(Session { kind: kind.to_string(), base, portseed, run, pos, tl })
 }

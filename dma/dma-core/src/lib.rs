@@ -9,14 +9,16 @@
 //! The simulation is [`graph`] (the families and custom edge lists), [`phi`] (Φ
 //! and the strategy presets) and [`sim`] (the step function and the termination
 //! conditions); it depends on nothing else.  On top of it, [`draw`] lays the graph
-//! out and draws the run as SVG, and [`protocol`] is the text interface (a line
-//! protocol in, JSON out) that both front ends use: the web page through
-//! `dma-wasm` and the command line through `dma-cli`.  No dependencies.
+//! out and draws the run as SVG, [`timeline`] keeps the run's history (to step back
+//! or jump to a step), and [`protocol`] is the text interface (a line protocol in,
+//! JSON out) that both front ends use: the web page through `dma-wasm` and the
+//! command line through `dma-cli`.  No dependencies.
 
 pub mod draw;
 pub mod graph;
 pub mod phi;
 pub mod protocol;
 pub mod sim;
+pub mod timeline;
 
 pub use protocol::Engine;

@@ -36,7 +36,7 @@ or newer.
   (click; or double-click a vertex).  Keyboard `N E M D S`.  Up to 32
   vertices, degree at most 15.  Import/export as `n start u-v,u-v,...`, the
   `cegis` instance format; presets include the two hand-drawn sketches.
-* **Random graph.** The *random graph* box in the tools under the top bar takes a number of vertices (2 to 32) and a *family*, and *Generate*
+* **Random graph.** The *random graph* box in the *Graph* tools under the top bar takes a number of vertices (2 to 32) and a *family*, and *Generate*
   (or Enter) replaces the canvas with a new random connected graph of that size and family.  The families are the
   classes the algorithms of the papers are built for, each inside the next, so each algorithm is guaranteed on its
   family and on every family above it (the menu names the first one):
