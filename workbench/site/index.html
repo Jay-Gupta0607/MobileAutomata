@@ -33,6 +33,9 @@
 /* Toolbar additions */
 .mode-group { display: inline-flex; align-items: center; gap: 2px; }
 #toolbar .btn[aria-pressed="true"] { background: var(--accent-weak); color: var(--accent); }
+/* The panel toggles show their icons only: the drawer's tabs name the panels and the tooltips say what each opens, so
+   "Play" is the run button's word alone and the toolbar keeps room for the drawing modes on a laptop */
+#toolbar > :is(#toggle_play, #toggle_rules, #toggle_analysis) .label { display: none; }
 
 /* Settings panel groups inside #settings */
 .wb-sec { border-radius: var(--radius-sm); }
@@ -53,8 +56,9 @@
 .khint { font-size: 11.5px; color: var(--text-3); display: block; }
 .khint.warn { color: var(--warn-text); font-weight: 600; }
 
-/* Wide right side panel (Play / Rules / Analysis) */
-#side_drawer {
+/* Wide right side panel (Play / Rules / Analysis), there with the settings open too (#settings ~: the kit moves side
+   panels next to the open settings, over the graph) */
+#side_drawer, #settings ~ #side_drawer {
   top: 68px; right: 12px; left: auto; bottom: auto;
   width: 420px; max-height: calc(100vh - 140px);
   display: flex; flex-direction: column; padding: 0; gap: 0; z-index: 12;
@@ -121,17 +125,24 @@ dialog#graphdialog h3 { margin: 0 0 8px; font-size: 15px; }
 
 /* Responsive layout coordination */
 @media (min-width: 1220px) {
-  #side_drawer { top: calc(var(--hud-bottom, 250px) + 12px); max-height: calc(var(--tools-top, 100vh) - var(--hud-bottom, 250px) - 24px); }
+  #side_drawer, #settings ~ #side_drawer { top: calc(var(--hud-bottom, 250px) + 12px); max-height: calc(var(--tools-top, 100vh) - var(--hud-bottom, 250px) - 24px); }
 }
 @media (max-width: 1219px) {
-  #side_drawer { top: calc(var(--hud-bottom, 220px) + 8px); right: 12px; width: min(390px, calc(100vw - 24px)); max-height: calc(var(--tools-top, 100vh) - var(--hud-bottom, 220px) - 20px); }
+  #side_drawer, #settings ~ #side_drawer { top: calc(var(--hud-bottom, 220px) + 8px); right: 12px; width: min(390px, calc(100vw - 24px)); max-height: calc(var(--tools-top, 100vh) - var(--hud-bottom, 220px) - 20px); }
   .mode-group .label { display: none; }
 }
 @media (max-width: 760px) {
-  #side_drawer { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 70vh; border-radius: 16px 16px 0 0; z-index: 26; }
+  #side_drawer, #settings ~ #side_drawer { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 70vh; border-radius: 16px 16px 0 0; z-index: 26; }
   #hint, #settings:not([hidden]) ~ #hint { display: none; }
 }
 body.clean #hint { display: none !important; }
+@media (max-width: 760px) {
+  /* The kit puts every reading of the HUD in one cell on phones, one over the other: here they sit side by side */
+  #hud { grid-template-columns: auto auto 1fr; }
+  #hud .hud-row:first-child { grid-column: 3; justify-content: flex-end; gap: 10px; }
+  #hud .hud-row:not(:first-child) { grid-column: auto; }
+  #hud .hud-plot { grid-column: 1 / -1; }
+}
 body.embed #hint, body.embed #side_drawer { display: none !important; }
 body.embed #toolbar > :is(.mode-group, #toggle_play, #toggle_rules, #toggle_analysis) { display: none; }
 body.embed.embed-panel #side_drawer { display: flex !important; }

@@ -1,4 +1,4 @@
-// Responsive layout check across all 7 standard viewport sizes (Section 1.6 E)
+// Responsive layout check across the 7 standard viewport sizes (Section 1.6 E) and a narrow window
 // for DMA, Workbench, and Treasure Hunt.
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,6 +14,7 @@ await send("Runtime.enable");
 const SIZES = [
   [375, 812, true, "phone-portrait"],
   [812, 375, true, "phone-landscape"],
+  [650, 674, false, "narrow-window"],
   [768, 1024, false, "tablet-portrait"],
   [1280, 720, false, "laptop"],
   [1100, 560, false, "compact-laptop"],
@@ -68,6 +69,50 @@ for (const [name, urlPath, handle] of PAGES) {
 
     if (name.startsWith("treasure geometric")) {
       check(`${name} @ ${w}×${h} (${label}): legend in viewport and clear of toolbar and tools`, metrics.legendInBounds && metrics.legendClear, JSON.stringify(metrics));
+    }
+
+    // What a person can reach: the readings of the HUD apart, every toolbar button as wide as its label, and where there
+    // is a timeline the legend off it and its step back and scrubber on top where they are drawn.  With the settings
+    // closed, and where they are a side panel (not a bottom sheet or a short screen) open, with the page's own side panel
+    // open too (DMA's Φ table, the workbench's drawer), which stays clear of the settings.
+    const reach = (open) => js(`(async () => {
+      const toggle = (id, on) => { const b = document.getElementById(id); if (b && (b.getAttribute("aria-pressed") === "true") !== on) b.click(); };
+      toggle("toggle_settings", ${open});
+      toggle("toggle_phi", ${open});
+      await new Promise((r) => setTimeout(r, 80));
+      const box = (id) => {
+        const el = document.getElementById(id);
+        if (!el || el.hidden || getComputedStyle(el).display === "none") return null;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 && r.height > 0 ? r : null;
+      };
+      const overlaps = (a, b) => !!(a && b && a.left < b.right - 2 && a.right > b.left + 2 && a.top < b.bottom - 2 && a.bottom > b.top + 2);
+      const onTop = (id) => {
+        const r = box(id);
+        const e = r && document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2);
+        return !r || (!!e && document.getElementById(id).contains(e));
+      };
+      const rows = [...document.querySelectorAll("#hud > .hud-row")].filter((e) => e.offsetParent).map((e) => e.getBoundingClientRect());
+      const side = box("phi_panel") || box("side_drawer");
+      return {
+        hudRowsApart: rows.every((a, i) => rows.every((b, j) => j <= i || !overlaps(a, b))),
+        tight: [...document.querySelectorAll("#toolbar .btn")].filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 2).map((e) => e.id || e.title),
+        timeline: !!box("timeline"),
+        legendOffTimeline: !overlaps(box("legend"), box("timeline")),
+        timelineOffTools: !overlaps(box("timeline"), box("tools")),
+        stepBackOnTop: onTop("step_back"),
+        scrubberOnTop: onTop("tl_range"),
+        sideClearOfSettings: !overlaps(side, box("settings")),
+      };
+    })()`);
+    const usable = (r) => !r.timeline || (r.legendOffTimeline && r.timelineOffTools && r.stepBackOnTop && r.scrubberOnTop);
+    const closed = await reach(false);
+    check(`${name} @ ${w}×${h} (${label}): HUD readings apart, toolbar buttons as wide as their labels`, closed.hudRowsApart && closed.tight.length === 0, JSON.stringify(closed));
+    check(`${name} @ ${w}×${h} (${label}): legend and tools off the timeline, step back and scrubber on top`, usable(closed), JSON.stringify(closed));
+    if (w > 760 && h > 520) {
+      const open = await reach(true);
+      check(`${name} @ ${w}×${h} (${label}), settings open: side panel clear of them, legend and tools off the timeline, step back and scrubber on top`, open.sideClearOfSettings && usable(open), JSON.stringify(open));
+      await reach(false);
     }
 
     if (label === "phone-portrait") {
