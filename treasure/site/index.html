@@ -507,7 +507,7 @@ let geoSnap = null, geoTicks = 0;
 let geoHist = [], geoKey = '', geoMarks = { meet: 0, cross: 0, rings: 0, claims: 0, falseClaims: 0, events: [] };
 let viewKind = 'graph'; // which picture `view` (the pan and zoom box) belongs to
 let selectedNode = null;
-let runHistory = [], historyIdx = -1;
+let runHistory = []; // the answers at the end of the run's timeline (for the cost / D sparkline)
 let ratioSeries = []; // cost / D samples
 let simState = 'loading';
 const nameOf = (v) => (graph && graph.names ? graph.names[v] : String(v));
@@ -615,12 +615,14 @@ function renderInspector() {
 }
 
 // ------------------------------------------------------------ graph mode apply & render
+// The graph hunt's timeline is the engine's: every move from 0 to the furthest reached (state.reached);
+// the scrubber and Step back ask the engine for that move (cmd goto, cmd back), and stepping on from there
+// replays the run.  Going back records nothing.
 function recordHistory(r) {
-  if (!r || !r.state) return;
+  if (!r || !r.state || r.state.moves !== r.state.reached) return;
   const entry = { state: r.state, last: r.last, svg: r.svg ?? (snap ? snap.svg : '') };
   if (runHistory.length && runHistory[runHistory.length - 1].state.moves === r.state.moves) runHistory[runHistory.length - 1] = entry;
   else { runHistory.push(entry); if (runHistory.length > 2000) runHistory.shift(); }
-  historyIdx = runHistory.length - 1;
   const d = Math.max(1, r.state.d);
   const ratio = r.state.moves / d;
   if (ratioSeries.length === 0 || runHistory.length > ratioSeries.length) ratioSeries.push(ratio);
@@ -632,7 +634,7 @@ function apply(r, { fit = false, resetHistory = false } = {}) {
   must(r);
   if (r.graph) { graph = r.graph; if (fit) view = null; }
   snap = r;
-  if (resetHistory) { runHistory = []; historyIdx = -1; ratioSeries = []; }
+  if (resetHistory) { runHistory = []; ratioSeries = []; }
   recordHistory(r);
   simState = r.state.found || r.state.stopped ? 'ended' : (timer ? 'running' : 'ready');
   renderGraphMode();
@@ -713,7 +715,7 @@ function renderGraphMode(viewSnap = null) {
   }
 
   drawSparkline();
-  renderTimeline(historyIdx, Math.max(0, runHistory.length - 1), 'Step');
+  renderTimeline(st.moves, st.reached, 'Step');
   renderInspector();
   measureLayout();
 }
@@ -985,9 +987,10 @@ function build(o) {
 }
 function step(count = 1) {
   if (settings.values.mode === 'geometric') return runGeometric(geoTicks + count, { resetSeries: false });
-  if (historyIdx < runHistory.length - 1) historyIdx = runHistory.length - 1;
   return apply(call(request('step', { count })));
 }
+const back = (count = 1) => apply(call(request('back', { count })));
+const goto = (to) => apply(call(request('goto', { to })));
 function phaseStep() {
   if (settings.values.mode === 'geometric') return runGeometric(geoTicks + 5, { resetSeries: false });
   return apply(call('cmd phase'));
@@ -1056,13 +1059,12 @@ $('#playback').addEventListener('change', () => { syncUrl(); if (timer) { stopPl
 $('#step_back').addEventListener('click', () => {
   stopPlay();
   if (settings.values.mode === 'geometric') { if (geoTicks > 0) runGeometric(geoTicks - 1, { resetSeries: false }); return; }
-  if (historyIdx > 0) { historyIdx--; renderGraphMode(runHistory[historyIdx]); }
+  if (snap && snap.state.moves > 0) back(1);
 });
 $('#tl_range').addEventListener('input', (e) => {
   stopPlay();
   if (settings.values.mode === 'geometric') { runGeometric(+e.target.value, { resetSeries: false }); return; }
-  historyIdx = Math.max(0, Math.min(runHistory.length - 1, +e.target.value));
-  renderGraphMode(runHistory[historyIdx]);
+  goto(Math.max(0, Math.round(+e.target.value)));
 });
 
 function toggleSettings(on = $('#settings').hidden) {
@@ -1339,6 +1341,16 @@ const METHODS = {
     return lean(apply(call(request('run', { max }))));
   },
   reset: () => { const r = reset(); return settings.values.mode === 'geometric' ? r : lean(r); },
+  back: ({ count = 1 } = {}) => {
+    stopPlay();
+    if (settings.values.mode === 'geometric') return runGeometric(Math.max(0, geoTicks - count), { resetSeries: false });
+    return lean(back(count));
+  },
+  goto: ({ move } = {}) => {
+    stopPlay();
+    if (settings.values.mode === 'geometric') return runGeometric(Math.max(0, +move || 0), { resetSeries: false });
+    return lean(goto(move));
+  },
   place: ({ start, treasure } = {}) => lean(place({ start, treasure })),
   sequence: ({ sequence, seed } = {}) => { stopPlay(); return lean(apply(call(request('sequence', { sequence, seed })), { resetHistory: true })); },
   ports: ({ portseed = 0 } = {}) => { stopPlay(); settings.set('portseed', +portseed, false); return lean(apply(call(request('ports', { portseed })), { resetHistory: true })); },
@@ -1354,7 +1366,7 @@ const METHODS = {
   engine: ({ request: text } = {}) => {
     if (typeof text !== 'string' || !text.trim()) throw new Error("engine needs a request in the engine's line protocol, e.g. { request: 'cmd state' }");
     const r = call(text);
-    if (r.status === 'ok' && /^cmd\s+(build|step|phase|run|reset|place|sequence|ports)\s*$/m.test(text)) apply(call('cmd state'), { fit: /^cmd\s+build/m.test(text) });
+    if (r.status === 'ok' && /^cmd\s+(build|step|phase|run|back|goto|reset|place|sequence|ports)\s*$/m.test(text)) apply(call('cmd state'), { fit: /^cmd\s+build/m.test(text) });
     return r;
   },
 };

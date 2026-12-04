@@ -68,7 +68,7 @@ flowchart TD
 | Traverse edge & mark visited | Moves the agent across the port-labelled edge, sets its new entry port, and records the visit. |
 | Termination rule met? | Checks the active termination condition and returns StepResult. |
 
-`step` — [`dma/dma-wasm/src/sim.rs:147`](../dma/dma-wasm/src/sim.rs#L147)
+`step` — [`dma/dma-wasm/src/sim.rs:149`](../dma/dma-wasm/src/sim.rs#L149)
 
 ```rust
 pub fn step(&mut self) -> StepResult {
@@ -78,7 +78,7 @@ pub fn step(&mut self) -> StepResult {
 }
 ```
 
-`step_inner` — [`dma/dma-wasm/src/sim.rs:153`](../dma/dma-wasm/src/sim.rs#L153)
+`step_inner` — [`dma/dma-wasm/src/sim.rs:155`](../dma/dma-wasm/src/sim.rs#L155)
 
 ```rust
 fn step_inner(&mut self) -> StepResult {
@@ -190,7 +190,7 @@ pub fn available(&self, edge: usize, round: u64) -> bool {
 }
 ```
 
-`retire` — [`dma/dma-wasm/src/sim.rs:258`](../dma/dma-wasm/src/sim.rs#L258)
+`retire` — [`dma/dma-wasm/src/sim.rs:260`](../dma/dma-wasm/src/sim.rs#L260)
 
 ```rust
 fn retire(&mut self, status: &'static str, action: String, exit_port: Option<i64>, input: String, reason: &'static str) -> StepResult {
@@ -575,7 +575,7 @@ flowchart TD
 | Advance agents & target | Executes simultaneous unit substeps along cow-path or square-spiral routes (or seeded Byzantine walk). |
 | Observe & communicate | Checks physical discovery and delivers sightings under face-to-face, range, sender/receiver, or wireless communication. |
 
-`step` — [`treasure/treasure-wasm/src/hunt.rs:251`](../treasure/treasure-wasm/src/hunt.rs#L251)
+`step` — [`treasure/treasure-wasm/src/hunt.rs:255`](../treasure/treasure-wasm/src/hunt.rs#L255)
 
 ```rust
 /// One move; None when the run is over.
@@ -624,7 +624,7 @@ pub fn step(&mut self) -> Option<Move> {
 }
 ```
 
-`term` — [`treasure/treasure-wasm/src/hunt.rs:77`](../treasure/treasure-wasm/src/hunt.rs#L77)
+`term` — [`treasure/treasure-wasm/src/hunt.rs:78`](../treasure/treasure-wasm/src/hunt.rs#L78)
 
 ```rust
 pub fn term(&self, i: u64) -> u32 {
@@ -635,7 +635,7 @@ pub fn term(&self, i: u64) -> u32 {
 }
 ```
 
-`move_treasure` — [`treasure/treasure-wasm/src/hunt.rs:296`](../treasure/treasure-wasm/src/hunt.rs#L296)
+`move_treasure` — [`treasure/treasure-wasm/src/hunt.rs:300`](../treasure/treasure-wasm/src/hunt.rs#L300)
 
 ```rust
 fn move_treasure(&mut self, index: u64, mode: MoveMode) {

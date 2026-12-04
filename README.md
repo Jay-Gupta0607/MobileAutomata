@@ -84,6 +84,7 @@ the visitor's saved workbench (`localStorage`).  `origin=<host origin>` limits b
 | all | `step` | `{count}` (workbench also `{choice}`) | steps (the workbench's automatic adversary chooses) |
 | all | `play` / `pause` | `{speed}` 1–10 | starts and stops the animation |
 | all | `reset` | DMA: `{budget, termination}` | back to the start |
+| DMA, Treasure | `back` / `goto` | `{count}` / DMA `{step}`, Treasure `{move}` (geometric: ticks) | steps back, or jumps to any step the run has reached (`state.reached`) |
 | DMA | `catalog` | | graph families, strategies and terminations with their parameters |
 | DMA | `build` | `{graph, params, edges, start, strategy, strategyParams, budget, termination, set}` | a new graph and run |
 | DMA | `run` | `{max}` | steps until the run halts |

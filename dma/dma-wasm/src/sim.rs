@@ -4,6 +4,7 @@
 use crate::graph::Graph;
 use crate::phi::{Act, Phi};
 use crate::temporal::Dynamics;
+use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Termination {
@@ -65,7 +66,8 @@ impl Agent {
 
 #[derive(Clone, Debug)]
 pub struct Sim {
-    pub graph: Graph,
+    /// Shared, not copied, by the copies of the run that the timeline keeps.
+    pub graph: Rc<Graph>,
     pub phi: Phi,
     pub termination: Termination,
     /// Per-agent budget. `None` means infinitely many pebbles.
@@ -103,7 +105,7 @@ impl Sim {
     pub(crate) fn with_modes(graph: Graph, phi: Phi, budget: Option<u64>, termination: Termination, starts: &[usize], dynamics: Dynamics) -> Self {
         let n = graph.n;
         let mut s = Self {
-            graph, phi, termination, budget, dynamics,
+            graph: Rc::new(graph), phi, termination, budget, dynamics,
             pebbles: vec![false; n],
             visited: vec![false; n],
             agents: starts.iter().map(|&start| Agent::new(start, budget)).collect(),

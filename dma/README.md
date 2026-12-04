@@ -31,17 +31,27 @@ the WebAssembly instance between calls.
     cmd strategy                   replace Φ by a preset; the run is not reset
     cmd phi                        set start <action> <port>  |  set <d> <p> <e|f> <action> <port>   (repeatable)
     cmd config                     termination (applies now), budget (applies from the next reset)
-    cmd reset                      back to the start (budget and termination may be given)
+    cmd reset                      back to the start, a new timeline (budget and termination may be given)
     cmd step                       count <n> (default 1)
     cmd run                        until the run halts, at most max <n> steps (default 100000)
+    cmd back                       count <n> steps back (default 1)
+    cmd goto                       to <step>: any step from 0 to state.reached
     cmd state                      graph, Φ, state, last step and picture
     svg 0                          (any command) leaves the SVG out of the answer
 
 The answer has `state`: `cur`, `start`, `entry` (null before the first move), `carried` and `budget` (null when
-infinite), `placed`, `pebbles`, `visited`, `steps`, `moves`, `terminated`, `halt` and `termination`.  It has `last`,
+infinite), `placed`, `pebbles`, `visited`, `steps`, `moves`, `terminated`, `halt`, `termination` and `reached` (the furthest
+step of the run's timeline).  It has `last`,
 the step just taken: `input`, `status`, `action`, `exit`, `terminated` and `halt`.  It has `svg`.  `build`, `state`,
 `phi` and `strategy` also give `graph` (`n`, `root`, `degrees`, `edges` as `[u, v, port_u, port_v]`, `positions` and
-`warnings`) and `phi` (`start`, `rows`).
+`warnings`) and `phi` (`start`, `rows`); `step`, `run`, `back` and `goto` give `phi` too when moving along the
+timeline brought another Φ back.
+
+The engine keeps the run's timeline (`dma-wasm/src/timeline.rs`): a copy of the run every few steps (the gap doubles
+to keep at most 256 copies) and at every change of Φ, of the termination or of the budget, so `back` and `goto`
+replay from the nearest copy.  Stepping on from an earlier step replays the steps the run made, with each change
+where it was made; a change made at an earlier step forgets the steps after it, and `reset` starts a new timeline.
+The page's scrubber and Step back are these two commands, so every step of a long run can be seen again.
 
 ## Notes on the port
 

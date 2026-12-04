@@ -497,8 +497,7 @@ $('#examples_menu').addEventListener('click', (e) => {
 // ------------------------------------------------------------ run state, history, inspector, beats
 let snap = null, phi = null, graph = null, view = null;
 let selectedNode = null;
-let runHistory = []; // [{ state, last, svg }]
-let historyIdx = -1;
+let runHistory = []; // [{ state, last, svg }]: the answers at the end of the run's timeline (the CSV trace)
 let beatTimer = 0, beatPhase = null;
 let simState = 'loading';
 let degCache = null;
@@ -647,25 +646,29 @@ function renderWarnings() {
 
 function recordHistory(r) {
   if (!r || !r.state) return;
-  const entry = { state: r.state, last: r.last, svg: r.svg ?? (snap ? snap.svg : '') };
-  if (runHistory.length && runHistory[runHistory.length - 1].state.steps === r.state.steps) {
+  const st = r.state;
+  // a change of the rules made at an earlier step forgets the steps after it; going back records nothing
+  while (runHistory.length && runHistory[runHistory.length - 1].state.steps > st.reached) runHistory.pop();
+  if (st.steps !== st.reached) return;
+  const entry = { state: st, last: r.last, svg: r.svg ?? (snap ? snap.svg : '') };
+  if (runHistory.length && runHistory[runHistory.length - 1].state.steps === st.steps) {
     runHistory[runHistory.length - 1] = entry;
   } else {
     runHistory.push(entry);
     if (runHistory.length > 2000) runHistory.shift();
   }
-  historyIdx = runHistory.length - 1;
 }
 
+// The timeline is the engine's: every step from 0 to the furthest reached (state.reached); the
+// scrubber and Step back ask the engine for that step (cmd goto, cmd back), and stepping on from there
+// replays the run, with the changes of Φ and of the termination where they were made.
 function renderTimeline() {
-  const max = Math.max(0, runHistory.length - 1);
+  const st = snap ? snap.state : { steps: 0, reached: 0 };
   const tl = $('#tl_range');
-  tl.max = String(max);
-  tl.value = String(Math.max(0, historyIdx));
-  $('#step_back').disabled = historyIdx <= 0;
-  const curSteps = runHistory[historyIdx]?.state.steps ?? 0;
-  const maxSteps = runHistory[max]?.state.steps ?? 0;
-  $('#tl_label').textContent = `Step ${curSteps} / ${maxSteps}`;
+  tl.max = String(st.reached);
+  tl.value = String(st.steps);
+  $('#step_back').disabled = st.steps <= 0;
+  $('#tl_label').textContent = `Step ${st.steps} / ${st.reached}`;
 }
 
 function apply(r, { fit = false, resetHistory = false } = {}) {
@@ -673,8 +676,10 @@ function apply(r, { fit = false, resetHistory = false } = {}) {
   if (r.graph) { graph = r.graph; degCache = null; if (fit) view = null; renderWarnings(); }
   if (r.phi) { phi = r.phi; renderPhi(); }
   snap = r;
-  if (resetHistory) { runHistory = []; historyIdx = -1; }
+  if (resetHistory) runHistory = [];
   recordHistory(r);
+  // going back may bring back the termination of then: the settings show it (without applying it again)
+  if (r.state.termination !== settings.values.termination) settings.set('termination', r.state.termination, false);
   simState = r.state.terminated ? 'ended' : (timer ? 'running' : 'ready');
   renderState();
   frameUpdate(r.state.terminated ? 'end' : 'update');
@@ -889,12 +894,9 @@ function build(o) {
   return r;
 }
 
-const step = (count = 1) => {
-  if (historyIdx < runHistory.length - 1) {
-    historyIdx = runHistory.length - 1;
-  }
-  return apply(call(request('step', { count, termination: settings.values.termination })));
-};
+const step = (count = 1) => apply(call(request('step', { count, termination: settings.values.termination })));
+const back = (count = 1) => apply(call(request('back', { count })));
+const goto = (to) => apply(call(request('goto', { to })));
 
 function reset() {
   stopPlay();
@@ -1003,13 +1005,11 @@ $('#playback').addEventListener('change', () => { syncUrl(); if (timer) { stopPl
 // Timeline scrubbing
 $('#step_back').addEventListener('click', () => {
   stopPlay();
-  if (historyIdx > 0) { historyIdx--; renderState(runHistory[historyIdx]); }
+  if (snap && snap.state.steps > 0) back(1);
 });
 $('#tl_range').addEventListener('input', (e) => {
   stopPlay();
-  const idx = Math.max(0, Math.min(runHistory.length - 1, +e.target.value));
-  historyIdx = idx;
-  renderState(runHistory[idx]);
+  goto(Math.max(0, Math.round(+e.target.value)));
 });
 
 // Panel toggles
@@ -1257,6 +1257,8 @@ const METHODS = {
   build: (p) => lean(build(p)),
   step: ({ count = 1 } = {}) => { stopPlay(); return lean(step(count)); },
   run: ({ max = 100000 } = {}) => { stopPlay(); return lean(apply(call(request('run', { max, termination: settings.values.termination })))); },
+  back: ({ count = 1 } = {}) => { stopPlay(); return lean(back(count)); },
+  goto: ({ step: to }) => { stopPlay(); return lean(goto(to)); },
   reset: ({ budget, termination } = {}) => {
     if (budget !== undefined) {
       const inf = budget === 'inf' || budget === Infinity || budget === null;
@@ -1285,7 +1287,7 @@ const METHODS = {
   pause: () => { stopPlay(); return frameState(); },
   engine: ({ request: text }) => {
     const r = call(String(text));
-    if (r.status === 'ok' && /^cmd\s+(build|step|run|reset|phi|strategy|config)\s*$/m.test(text)) apply(call('cmd state'), { fit: /^cmd\s+build/m.test(text) });
+    if (r.status === 'ok' && /^cmd\s+(build|step|run|back|goto|reset|phi|strategy|config)\s*$/m.test(text)) apply(call('cmd state'), { fit: /^cmd\s+build/m.test(text) });
     return r;
   },
 };

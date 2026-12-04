@@ -145,6 +145,7 @@ footer a:hover{text-decoration:underline}
     <tr><td>all</td><td><code>step</code></td><td><code>{count}</code></td><td>Advances by <code>count</code> steps (Workbench also accepts <code>{choice}</code>)</td></tr>
     <tr><td>all</td><td><code>play</code> / <code>pause</code></td><td><code>{speed}</code></td><td>Starts and stops playback</td></tr>
     <tr><td>all</td><td><code>reset</code></td><td>DMA: <code>{budget, termination}</code></td><td>Restarts from the initial configuration</td></tr>
+    <tr><td>DMA, Treasure</td><td><code>back</code> / <code>goto</code></td><td><code>{count}</code> / DMA <code>{step}</code>, Treasure <code>{move}</code></td><td>Steps back, or jumps to any step the run has reached (<code>state.reached</code>)</td></tr>
     <tr><td>all</td><td><code>set</code></td><td><code>{key, value}</code> or <code>{settings}</code></td><td>Updates settings via the unified <code>mm:*</code> protocol</td></tr>
     <tr><td>DMA</td><td><code>catalog</code> / <code>build</code> / <code>run</code> / <code>strategy</code> / <code>setPhi</code></td><td>graph, strategy, budget, dynamics, agents</td><td>Builds graphs, switches Φ strategies, or edits entries of Φ</td></tr>
     <tr><td>Workbench</td><td><code>loadGraph</code> / <code>preset</code> / <code>presets</code> / <code>setRule</code> / <code>analyse</code> / <code>tab</code></td><td>graph, rule, k, agents, timing, faults, whiteboard</td><td>Loads graphs, changes rules/assumptions, or runs exact/walk analysis</td></tr>
