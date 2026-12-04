@@ -107,6 +107,32 @@ for (const [sys, params, checkCall] of [
   check(`embed ${sys}: direct mm:state and legacy ma:call both answer`, res.mmOk && res.maOk, JSON.stringify({ mmOk: res.mmOk, maOk: res.maOk }));
 }
 
+// embed.js moves DMA and Treasure Hunt along the engine's timeline: back and goto, and goto without a step is an error
+const timeline = await js(`(async () => {
+  const out = {};
+  for (const [system, params, unit, word] of [["dma", { graph: "cycle", "graph.n": 6, budget: "inf" }, "steps", "step"], ["treasure", { graph: "example" }, "moves", "move"]]) {
+    const host = document.createElement("div");
+    host.style.cssText = "width:640px;height:420px";
+    document.body.append(host);
+    const sim = MobileAutomata.embed(host, { system, params, base: location.origin + "/docs/" });
+    await sim.ready;
+    const at = (r) => [r.state[unit], r.state.reached];
+    const stepped = at(await sim.call("step", { count: 6 }));
+    const back = at(await sim.call("back", { count: 2 }));
+    const jumped = at(await sim.call("goto", { [word]: 1 }));
+    const bad = await sim.call("goto").then(() => "no error", (e) => String(e.message ?? e));
+    sim.destroy(); host.remove();
+    out[system] = { stepped, back, jumped, bad };
+  }
+  return out;
+})()`);
+for (const [sys, word] of [["dma", "step"], ["treasure", "move"]]) {
+  const { stepped: [n, reached], back, jumped, bad } = timeline[sys];
+  check(`embed ${sys}: back and goto move along the engine's timeline, keeping how far the run reached`,
+    n >= 3 && reached === n && back[0] === n - 2 && back[1] === n && jumped[0] === 1 && jumped[1] === n, JSON.stringify(timeline[sys]));
+  check(`embed ${sys}: goto without a ${word} is reported as an error`, new RegExp(`goto: give the ${word}`).test(bad), bad);
+}
+
 // embed.js drives the geometric mode of the treasure page: open it by params, then geometric / step / run / reset by call
 await send("Page.navigate", { url: `${base}/__blank` });
 await until(`document.readyState === "complete"`, 5000);

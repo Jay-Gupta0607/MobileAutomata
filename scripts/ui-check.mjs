@@ -43,6 +43,25 @@ check("dma: ×10 advances transitions", s2 > s1, `${s1} -> ${s2}`);
 await click("#reset");
 check("dma: Reset returns to step 0", await js(`window.dma.stats.steps === 0`));
 
+// The timeline: going back past a change of the preset of Φ shows the preset of then (menu, settings, URL), and on again
+const choose = (strategy) => js(`(() => { const a = document.getElementById("algorithm"); a.value = "${strategy}"; a.dispatchEvent(new Event("change")); return true; })()`);
+const scrub = (to) => js(`(() => {
+  const r = document.getElementById("tl_range"); r.value = "${to}"; r.dispatchEvent(new Event("input"));
+  const menu = document.getElementById("algorithm").value;
+  return { steps: window.dma.stats.steps, menu, preset: window.dma.settings.values.strategy, url: new URLSearchParams(location.search).get("strategy") };
+})()`);
+await choose("basicPebble");
+await click("#reset");
+for (let i = 0; i < 3; i++) await click("#step_event");
+await choose("priority");
+for (let i = 0; i < 2; i++) await click("#step_event");
+const early = await scrub(1), late = await scrub(5);
+check("dma: going back past a change of the preset shows the preset of then, and stepping on the later one",
+  early.steps === 1 && early.menu === "basicPebble" && early.preset === "basicPebble" && early.url === "basicPebble" &&
+  late.steps === 5 && late.menu === "priority" && late.preset === "priority" && late.url === "priority", JSON.stringify({ early, late }));
+await choose("basicPebble");
+await click("#reset");
+
 // Φ panel toggle
 await click("#toggle_phi");
 check("dma: Φ side panel opens with table rows", await js(`!document.getElementById("phi_panel").hidden && document.querySelectorAll("#phi tr").length > 3`));

@@ -2204,7 +2204,8 @@ $('#algorithm').value = settings.values.strategy;
 $('#algorithm').addEventListener('change', (e) => {
   settings.set('strategy', e.target.value, false);
   try {
-    apply(call(request('strategy', { strategy: e.target.value, strategyParams: readStratParams(settings.values), svg: 0 })));
+    const r = apply(call(request('strategy', { strategy: e.target.value, strategyParams: readStratParams(settings.values), svg: 0 })));
+    notePreset(r.state.steps);
     syncUrl();
   } catch (err) { toast(err.message, true); }
 });
@@ -2277,6 +2278,9 @@ $('#examples_menu').addEventListener('click', (e) => {
 let snap = null, phi = null, graph = null, view = null;
 let selectedNode = null;
 let runHistory = []; // [{ state, last, svg }]: the answers at the end of the run's timeline (the CSV trace)
+// The preset of Φ chosen at each step where it was chosen ({ at, strategy, params }, from step 0): the engine keeps Φ
+// along the timeline but not its name, so going back past a change of the preset shows the preset of then by this.
+let presets = [];
 let beatTimer = 0, beatPhase = null;
 let simState = 'loading';
 let degCache = null;
@@ -2457,8 +2461,9 @@ function apply(r, { fit = false, resetHistory = false } = {}) {
   snap = r;
   if (resetHistory) runHistory = [];
   recordHistory(r);
+  presets = presets.filter((p) => p.at <= r.state.reached); // a change of the rules forgets the steps after it
   // going back may bring back the termination of then: the settings show it (without applying it again)
-  if (r.state.termination !== settings.values.termination) settings.set('termination', r.state.termination, false);
+  if (r.state.termination !== settings.values.termination) { settings.set('termination', r.state.termination, false); syncUrl(); }
   simState = r.state.terminated ? 'ended' : (timer ? 'running' : 'ready');
   renderState();
   frameUpdate(r.state.terminated ? 'end' : 'update');
@@ -2669,13 +2674,33 @@ function build(o) {
   clearBeat();
   const r = apply(call(request('build', o)), { fit: true, resetHistory: true });
   syncSettingsFromBuild(o, r);
+  notePreset();
   syncUrl();
   return r;
 }
 
-const step = (count = 1) => apply(call(request('step', { count, termination: settings.values.termination })));
-const back = (count = 1) => apply(call(request('back', { count })));
-const goto = (to) => apply(call(request('goto', { to })));
+// Moving along the timeline: the menu and the settings show the preset of Φ of the step the run stands at.
+function followPreset(r) {
+  const p = presets.filter((m) => m.at <= r.state.steps).pop();
+  if (!p) return r;
+  let changed = p.strategy !== settings.values.strategy;
+  if (changed) settings.set('strategy', p.strategy, false);
+  for (const [k, v] of Object.entries(p.params)) {
+    const key = `sp_${p.strategy}_${k}`;
+    if (key in settings.values && settings.values[key] !== v) { settings.set(key, v, false); changed = true; }
+  }
+  if (changed) { $('#algorithm').value = p.strategy; syncUrl(); }
+  return r;
+}
+// The preset now in the settings, chosen at step `at` (0: the run's own)
+function notePreset(at = 0) {
+  presets = presets.filter((p) => p.at < at);
+  presets.push({ at, strategy: settings.values.strategy, params: readStratParams(settings.values) });
+}
+const step = (count = 1) => followPreset(apply(call(request('step', { count, termination: settings.values.termination }))));
+const run = (max = 100000) => followPreset(apply(call(request('run', { max, termination: settings.values.termination }))));
+const back = (count = 1) => followPreset(apply(call(request('back', { count }))));
+const goto = (to) => followPreset(apply(call(request('goto', { to }))));
 
 function reset() {
   stopPlay();
@@ -2685,6 +2710,7 @@ function reset() {
   }
   const budget = settings.values.infinite ? 'inf' : String(Math.max(0, Math.round(+settings.values.budget || 0)));
   const r = apply(call(request('reset', { budget, termination: settings.values.termination })), { resetHistory: true });
+  notePreset();
   syncUrl();
   return r;
 }
@@ -2733,7 +2759,7 @@ function startPlay() {
   if (snap.state.terminated) return;
   const val = $('#playback').value;
   if (val === 'Infinity') {
-    apply(call(request('run', { max: 100000, termination: settings.values.termination })));
+    run(100000);
     return;
   }
   setPlayButton(true);
@@ -3063,9 +3089,9 @@ const METHODS = {
   state: () => frameState(),
   build: (p) => lean(build(p)),
   step: ({ count = 1 } = {}) => { stopPlay(); return lean(step(count)); },
-  run: ({ max = 100000 } = {}) => { stopPlay(); return lean(apply(call(request('run', { max, termination: settings.values.termination })))); },
+  run: ({ max = 100000 } = {}) => { stopPlay(); return lean(run(max)); },
   back: ({ count = 1 } = {}) => { stopPlay(); return lean(back(count)); },
-  goto: ({ step: to }) => { stopPlay(); return lean(goto(to)); },
+  goto: ({ step: to } = {}) => { stopPlay(); return lean(goto(to)); },
   reset: ({ budget, termination } = {}) => {
     if (budget !== undefined) {
       const inf = budget === 'inf' || budget === Infinity || budget === null;
@@ -3087,7 +3113,9 @@ const METHODS = {
     if (strategy) settings.set('strategy', strategy, false);
     if (params) for (const [k, v] of Object.entries(params)) { const sk = `sp_${settings.values.strategy}_${k}`; if (sk in settings.values) settings.set(sk, +v, false); }
     $('#algorithm').value = settings.values.strategy;
-    return lean(apply(call(request('strategy', { strategy: settings.values.strategy, strategyParams: params || readStratParams(settings.values), svg: 0 }))));
+    const r = apply(call(request('strategy', { strategy: settings.values.strategy, strategyParams: params || readStratParams(settings.values), svg: 0 })));
+    notePreset(r.state.steps);
+    return lean(r);
   },
   setPhi: ({ set }) => lean(apply(call(request('phi', { set: [].concat(set), svg: 0 })))),
   play: ({ speed } = {}) => { if (speed !== undefined) applySpeedParam(speed); startPlay(); return frameState(); },
